@@ -4339,8 +4339,9 @@ public:
         if(!g_bridge){DrawLine(hDC,y,"OEM bridge unavailable.");return;}
         const std::vector<oem::ShipDefinition>& ships=g_bridge->shipCatalog().entries();
         if(ships.empty()){
-            DrawLine(hDC,y,"NO INSTALLED VESSEL CLASSES FOUND");
-            DrawLine(hDC,y,"Check Config/Vessels and module DLLs.");
+            DrawLine(hDC,y,"NO APPROVED SHIPS IN THE CATALOGUE");
+            DrawLine(hDC,y,"Edit OEMData/shipyard_catalog.cfg");
+            DrawLine(hDC,y,"Only listed, installed classes are shown.");
             DrawLine(hDC,y,status_.c_str());return;
         }
         if(selected_>=ships.size())selected_=ships.size()-1;
