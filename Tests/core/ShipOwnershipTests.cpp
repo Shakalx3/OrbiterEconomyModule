@@ -15,7 +15,8 @@ int main(){
     assert(quote.price==250000&&quote.className=="DeltaGlider"&&quote.locationId=="ISS");
     assert(!oem::createShipPurchaseQuote(catalog,"buy-002","OrbitalTender","Cape",oem::SHIP_DELIVERY_SURFACE,300000,1234,quote).ok);
     assert(!oem::createShipPurchaseQuote(catalog,"buy-003","DeltaGlider","ISS",oem::SHIP_DELIVERY_ORBITAL,200000,1234,quote).ok);
-    assert(!oem::createShipPurchaseQuote(catalog,"buy-004","MissingClass","ISS",oem::SHIP_DELIVERY_ORBITAL,300000,1234,quote).ok);
+    assert(!oem::createShipPurchaseQuote(catalog,"buy-004","UnlistedSatellite","ISS",oem::SHIP_DELIVERY_ORBITAL,300000,1234,quote).ok);
+    oem::ShipDefinition unlisted; assert(!catalog.find("UnlistedSatellite",unlisted));
 
     const std::string path="oem_player_fleet_test.registry";std::remove(path.c_str());std::remove((path+".tmp").c_str());
     oem::PlayerFleetRegistry fleet;assert(!fleet.isOwned("OEM-001"));
