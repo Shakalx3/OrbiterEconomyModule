@@ -197,13 +197,14 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 The initial native orbital shipyard slice is implemented on `feature/ship-purchasing`:
 
 - [x] Portable ship catalogue, delivery-compatibility and affordability quote model with automated tests.
-- [x] Discover installed vessel classes from `Config/Vessels`; require the configured module DLL (or built-in Orbiter module).
+- [x] Discover installed vessel classes from `Config/Vessels` and require the configured module DLL (or built-in Orbiter module); discovery alone never grants sale eligibility.
+- [x] Restrict the purchasable catalogue to an explicit `OEMData/shipyard_catalog.cfg` allowlist; create a commented empty template by default, with per-class display name, fixed price, size and delivery flags. Unlisted vessel classes (including stations, satellites and test objects) are excluded.
 - [x] Persist purchased-vessel ownership in a versioned fleet registry with atomic replacement, idempotent identity and corruption-safe loading.
 - [x] Add OEM Shipyard MFD (key B) with two-step confirmation and OEM Player Fleet MFD (key V).
 - [x] Create real Orbiter vessels through `oapiCreateVesselEx`, starting with empty propellant tanks.
 - [x] For orbital shipyards, use a size-scaled radial delivery offset from a registered free-flight station and reject a point within the clearance radius of another vessel.
 - [x] Persist ownership before charging through the existing version-1 durable debit record; startup reconciliation removes uncharged purchase intents and orphaned OEMBUY vessels.
-- [ ] Add configurable class-specific prices and delivery rules; the initial price is estimated from configured empty mass and maximum fuel.
+- [x] Add configurable class-specific prices and delivery rules through the shipyard allowlist. Surface delivery remains reserved for the future planetary shipyard implementation.
 - [ ] Add planetary-surface shipyards with compatible landed vessel classes, valid base coordinates and terrain clearance.
 - [x] Initial fleet MFD shows purchased vessels, presence/missing status, class, acquisition price and acquisition location.
 - [ ] Expand fleet MFD to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
@@ -215,7 +216,7 @@ The initial native orbital shipyard slice is implemented on `feature/ship-purcha
 - [ ] Apply sale/repo-session eligibility only to vessels classified as player-owned by this rule; never sell or repossess registered economic stations.
 
 - [x] Add a persistent player-owned vessel registry, separate from the general list of vessels currently present in Orbiter; purchased-vessel ownership survives scenario reloads and is reconciled against durable purchase debits.
-- [x] Add an in-game ship catalogue based on vessel classes actually installed in the user's Orbiter configuration; scan Config/Vessels and require the configured module DLL (or built-in Orbiter module) before listing a class.
+- [x] Add an in-game ship catalogue based on explicitly approved vessel classes that are actually installed in the user's Orbiter configuration; scan Config/Vessels, validate the class and referenced module, and apply the `shipyard_catalog.cfg` allowlist.
 - [x] Support purchasing an available ship from an eligible registered orbital station, with class, price and delivery location shown before confirmation. Planetary-surface shipyards remain future work.
 - [x] Use the Orbiter SDK live vessel-creation API (`oapiCreateVesselEx`) and `VESSELSTATUS2` to instantiate a real vessel during the running simulation.
 - [x] Validate installed class, account balance, registered-station eligibility, free-flight reference body and spawn clearance before charging. Persist ownership before the existing v1 durable debit; startup reconciliation removes uncharged intents/orphans, and purchase IDs are idempotent.
