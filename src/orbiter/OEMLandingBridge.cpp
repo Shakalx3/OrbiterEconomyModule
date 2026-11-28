@@ -230,7 +230,8 @@ bool readShipClassDefinition(const std::string& root, const std::string& relativ
 }
 
 void scanShipClassDirectory(const std::string& root, const std::string& relativeDirectory,
-                            oem::ShipCatalog& catalog, unsigned int depth) {
+                            oem::ShipCatalog& catalog, unsigned int depth,
+                            const std::map<std::string, oem::ShipDefinition>& allowlist) {
     if (depth > 8) return;
     const std::string directory = root + "\\Config\\Vessels" +
         (relativeDirectory.empty() ? std::string() : "\\" + relativeDirectory);
@@ -244,7 +245,7 @@ void scanShipClassDirectory(const std::string& root, const std::string& relative
         if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
             const std::string child = relativeDirectory.empty()
                 ? data.cFileName : relativeDirectory + "\\" + data.cFileName;
-            scanShipClassDirectory(root, child, catalog, depth + 1);
+            scanShipClassDirectory(root, child, catalog, depth + 1, allowlist);
             continue;
         }
         const std::string filename(data.cFileName);
@@ -253,8 +254,14 @@ void scanShipClassDirectory(const std::string& root, const std::string& relative
         const std::string base = filename.substr(0, filename.size()-4);
         const std::string className = relativeDirectory.empty()
             ? base : relativeDirectory + "\\" + base;
-        oem::ShipDefinition definition;
-        if (readShipClassDefinition(root, className, definition)) catalog.add(definition);
+        oem::ShipDefinition detected;
+        if (!readShipClassDefinition(root, className, detected)) continue;
+        std::map<std::string, oem::ShipDefinition>::const_iterator approved =
+            allowlist.find(detected.className);
+        if (approved == allowlist.end()) continue;
+        oem::ShipDefinition definition = approved->second;
+        definition.className = detected.className;
+        catalog.add(definition);
     } while (FindNextFileA(search, &data));
     FindClose(search);
 }
@@ -457,6 +464,100 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
             !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
             !addDefaultProductionMaterial(recipe,catalog,"MEDICAL",1,true)) return false;
         if (!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+    }
+    return true;
+}
+
+
+bool loadShipyardAllowlist(const std::string& path,
+        std::map<std::string, oem::ShipDefinition>& allowlist, std::string& error) {
+    allowlist.clear();
+    const char* starter =
+        "OEM_SHIPYARD_CATALOG|1\n"
+        "# Only explicitly approved vessel classes appear in the shipyard.\n"
+        "# Add one record per purchasable class:\n"
+        "# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1\n"
+        "# Example (uncomment only if this class exists in your Orbiter installation):\n"
+        "# S|DeltaGlider|Delta-Glider|250000|17|1|0\n";
+    if (!createStarterFileIfMissing(path, starter, "shipyard_catalog.cfg")) {
+        error = "Could not create or inspect OEMData/shipyard_catalog.cfg.";
+        return false;
+    }
+    std::ifstream input(path.c_str());
+    if (!input.is_open()) {
+        error = "Could not open OEMData/shipyard_catalog.cfg.";
+        return false;
+    }
+    std::string line;
+    bool header = false;
+    unsigned int lineNumber = 0;
+    while (std::getline(input, line)) {
+        ++lineNumber;
+        line = trimShipConfig(line);
+        if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+        if (!header) {
+            if (line != "OEM_SHIPYARD_CATALOG|1") {
+                error = "Unsupported shipyard_catalog.cfg header; expected OEM_SHIPYARD_CATALOG|1.";
+                return false;
+            }
+            header = true;
+            continue;
+        }
+        std::vector<std::string> fields;
+        std::istringstream parser(line);
+        std::string field;
+        while (std::getline(parser, field, '|')) fields.push_back(trimShipConfig(field));
+        if (!line.empty() && line[line.size()-1] == '|') fields.push_back(std::string());
+        if (fields.size() != 7 || fields[0] != "S" || fields[1].empty() ||
+            fields[1].find("..") != std::string::npos || fields[2].empty()) {
+            char message[192];
+            sprintf(message, "Invalid shipyard_catalog.cfg record at line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        char* end = 0;
+        const double priceValue = strtod(fields[3].c_str(), &end);
+        if (!end || *end || !(priceValue > 0.0) || !_finite(priceValue) ||
+            priceValue > (double)LLONG_MAX) {
+            char message[192];
+            sprintf(message, "Invalid ship price at shipyard_catalog.cfg line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        end = 0;
+        const double size = strtod(fields[4].c_str(), &end);
+        if (!end || *end || !(size > 0.0) || !_finite(size)) {
+            char message[192];
+            sprintf(message, "Invalid ship size at shipyard_catalog.cfg line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        if ((fields[5] != "0" && fields[5] != "1") ||
+            (fields[6] != "0" && fields[6] != "1") ||
+            (fields[5] == "0" && fields[6] == "0")) {
+            char message[192];
+            sprintf(message, "Invalid delivery flags at shipyard_catalog.cfg line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        oem::ShipDefinition definition;
+        definition.className = fields[1];
+        definition.displayName = fields[2];
+        definition.price = (oem::Credits)ceil(priceValue);
+        definition.sizeMeters = size;
+        definition.orbitalDelivery = fields[5] == "1";
+        definition.surfaceDelivery = fields[6] == "1";
+        if (allowlist.find(definition.className) != allowlist.end()) {
+            char message[192];
+            sprintf(message, "Duplicate ship class in shipyard_catalog.cfg at line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        allowlist[definition.className] = definition;
+    }
+    if (!header) {
+        error = "shipyard_catalog.cfg is empty or has no OEM_SHIPYARD_CATALOG|1 header.";
+        return false;
     }
     return true;
 }
@@ -3472,14 +3573,22 @@ private:
 
         shipCatalog_.clear();
         shipCatalogReady_ = false;
+        const std::string shipyardConfigPath = makeEconomyDataFilePath(module_, "shipyard_catalog.cfg");
+        std::map<std::string, oem::ShipDefinition> shipyardAllowlist;
+        std::string shipyardConfigError;
         if (orbiterRoot_.empty()) {
             oapiWriteLog((char*)"OEM Ship Catalogue: Orbiter installation root unavailable; shipyard disabled, economy remains active.");
+        } else if (!loadShipyardAllowlist(shipyardConfigPath, shipyardAllowlist, shipyardConfigError)) {
+            char error[384];
+            sprintf(error, "OEM Ship Catalogue: %s Shipyard disabled; economy remains active.", shipyardConfigError.c_str());
+            oapiWriteLog(error);
         } else {
-            scanShipClassDirectory(orbiterRoot_, std::string(), shipCatalog_, 0);
+            scanShipClassDirectory(orbiterRoot_, std::string(), shipCatalog_, 0, shipyardAllowlist);
             shipCatalogReady_ = true;
-            char shipSummary[160];
-            sprintf(shipSummary, "OEM Ship Catalogue: found %lu installed vessel classes.",
-                    (unsigned long)shipCatalog_.entries().size());
+            char shipSummary[192];
+            sprintf(shipSummary, "OEM Ship Catalogue: %lu approved classes available from %lu allowlist entries.",
+                    (unsigned long)shipCatalog_.entries().size(),
+                    (unsigned long)shipyardAllowlist.size());
             oapiWriteLog(shipSummary);
         }
 
