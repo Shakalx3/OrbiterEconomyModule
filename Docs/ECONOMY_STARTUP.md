@@ -89,9 +89,19 @@ Do not change a service's opening stock configuration after transactions have be
 
 ## Ship purchasing and fleet ownership (initial orbital shipyard)
 
-The first OEM shipyard is opened with MFD key **B** while the focused vessel is docked to a registered orbital economic station. The catalogue is discovered from installed vessel class files under `Config/Vessels`; a class is listed only when its configuration references an available vessel module DLL (or the built-in Orbiter module). The current first slice supports orbital shipyards only.
+The first OEM shipyard is opened with MFD key **B** while the focused vessel is docked to a registered orbital economic station. Orbiter's `Config/Vessels` tree is used only to discover and validate installed classes; it is not itself the shop inventory. OEM now applies an explicit allowlist in `OEMData/shipyard_catalog.cfg`. A class is offered only when it has an active entry in this file, its vessel class configuration exists, and the referenced vessel module DLL is available (or the module is the built-in `Orbiter`). All other discovered vessel classes—including stations, satellites, probes, test objects and utility vessels—are excluded by default.
 
-The initial catalogue price estimate is `1000 + 0.5 × EmptyMass + 0.1 × MaxFuel` credits, rounded up. If a class does not define `EmptyMass`, the estimate uses a 10,000 kg fallback; if `MaxFuel` is absent, zero is used. These are provisional game-economy values, not real-world vessel valuations. Configurable class-specific price overrides are planned.
+A missing `shipyard_catalog.cfg` is created with an empty, commented template. No ship classes are enabled automatically. Stop Orbiter before editing this file; changes are read at module initialization. The format is:
+
+```
+OEM_SHIPYARD_CATALOG|1
+# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1
+S|DeltaGlider|Delta-Glider|250000|17|1|0
+```
+
+The DeltaGlider line is an example only; uncomment it only if that exact class is installed in your Orbiter configuration. Add one `S` record for each class you actually want to sell. The class name must match the resolved Orbiter `ClassName` (or the configuration filename when `ClassName` is absent). Display name, positive price, positive size and delivery flags are explicit shop settings. Duplicate classes or malformed records disable the shipyard safely without disabling the rest of OEM. A valid empty allowlist leaves the shipyard available but displays no purchasable classes.
+
+The first slice supports orbital delivery only. Surface delivery flags are reserved for future planetary shipyards; setting them does not enable surface purchases yet. Prices and delivery rules now come from the allowlist rather than being inferred from vessel mass or fuel capacity.
 
 Select a class with **Up/Down**, press **B** to prepare, then **Y** to confirm and create the vessel. **X** cancels. The ship is created as a real Orbiter vessel through `oapiCreateVesselEx`, in free flight near the registered station. Its propellant tanks start empty; use the existing refuelling service after purchase. OEM scales the delivery offset using the configured vessel and station sizes and refuses a delivery point that is too close to another vessel.
 
