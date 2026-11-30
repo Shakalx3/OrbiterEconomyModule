@@ -9,6 +9,19 @@ int main(){
     const std::string path="oem_ship_purchase_journal_test.journal";
     std::remove(path.c_str());
     oem::Ledger ledger;assert(ledger.createAccount("company",100000).ok);
+    oem::ShipCatalog catalog;
+    oem::ShipDefinition surfaceShip;surfaceShip.className="SurfaceLander";
+    surfaceShip.displayName="Surface Lander";surfaceShip.price=25000;
+    surfaceShip.sizeMeters=12.0;surfaceShip.orbitalDelivery=false;
+    surfaceShip.surfaceDelivery=true;
+    assert(catalog.add(surfaceShip).ok);
+    oem::ShipPurchaseQuote surfaceQuote;
+    assert(oem::createShipPurchaseQuote(catalog,"surface-purchase","SurfaceLander",
+        "surface:Moon/Brighton Beach",oem::SHIP_DELIVERY_SURFACE,100000,900,surfaceQuote).ok);
+    assert(surfaceQuote.deliveryKind==oem::SHIP_DELIVERY_SURFACE);
+    assert(surfaceQuote.locationId=="surface:Moon/Brighton Beach");
+    assert(!oem::createShipPurchaseQuote(catalog,"orbital-purchase","SurfaceLander",
+        "station:ISS",oem::SHIP_DELIVERY_ORBITAL,100000,900,surfaceQuote).ok);
     oem::PlayerFleetRegistry fleet;
     oem::OwnedVesselRecord vessel;vessel.purchaseId="purchase-42";vessel.vesselId="OEM-SHIP-42";
     vessel.className="DeltaGlider";vessel.acquisitionLocationId="ISS";vessel.acquisitionPrice=25000;vessel.acquiredAt=900;
