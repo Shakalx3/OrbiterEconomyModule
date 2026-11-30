@@ -43,6 +43,7 @@ add_library(OEMCore
     src/core/ProductionRecipe.cpp
     src/core/ProductionRecipeConfig.cpp
     src/core/ShipOwnership.cpp
+    src/core/ShipMaintenance.cpp
 )
 target_include_directories(OEMCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
 add_executable(OEMCoreTests Tests/core/LedgerTests.cpp)
@@ -123,6 +124,8 @@ target_link_libraries(OEMProductionRecipeTests PRIVATE OEMCore)
 add_executable(OEMProductionRecipeConfigTests Tests/core/ProductionRecipeConfigTests.cpp)
 add_executable(OEMShipOwnershipTests Tests/core/ShipOwnershipTests.cpp)
 add_executable(OEMShipPurchaseJournalTests Tests/core/ShipPurchaseJournalTests.cpp)
+add_executable(OEMShipMaintenanceTests Tests/core/ShipMaintenanceTests.cpp)
+target_link_libraries(OEMShipMaintenanceTests PRIVATE OEMCore)
 target_link_libraries(OEMShipPurchaseJournalTests PRIVATE OEMCore)
 target_link_libraries(OEMShipOwnershipTests PRIVATE OEMCore)
 target_link_libraries(OEMProductionRecipeConfigTests PRIVATE OEMCore)
@@ -179,3 +182,4 @@ add_test(NAME OEMProductionRecipeTests COMMAND OEMProductionRecipeTests)
 add_test(NAME OEMProductionRecipeConfigTests COMMAND OEMProductionRecipeConfigTests)
 add_test(NAME OEMShipOwnershipTests COMMAND OEMShipOwnershipTests)
 add_test(NAME OEMShipPurchaseJournalTests COMMAND OEMShipPurchaseJournalTests)
+add_test(NAME OEMShipMaintenanceTests COMMAND OEMShipMaintenanceTests)
