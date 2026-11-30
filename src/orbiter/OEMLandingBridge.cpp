@@ -4040,6 +4040,16 @@ private:
         const std::vector<oem::OwnedVesselRecord> fleetSnapshot = fleet_.vessels();
         bool fleetChanged = false;
         for (std::size_t i = 0; i < fleetSnapshot.size(); ++i) {
+            const std::string saleOperation = "ship-sale:" + fleetSnapshot[i].purchaseId;
+            if (ledger_.hasOperation(saleOperation)) {
+                char soldName[128] = {};
+                strncpy(soldName, fleetSnapshot[i].vesselId.c_str(), sizeof(soldName)-1);
+                OBJHANDLE soldVessel = oapiGetVesselByName(soldName);
+                if (soldVessel) oapiDeleteVessel(soldVessel, 0);
+                fleet_.removePurchase(fleetSnapshot[i].purchaseId);
+                fleetChanged = true;
+                continue;
+            }
             const std::string chargeOperation = "propellant-charge:ship-purchase:" + fleetSnapshot[i].purchaseId;
             if (!ledger_.hasOperation(chargeOperation)) {
                 char name[128] = {};
@@ -4843,7 +4853,7 @@ private:
 class OEMFleetMFD : public MFD {
 public:
     OEMFleetMFD(DWORD w,DWORD h,VESSEL*vessel)
-        : MFD(w,h,vessel),page_(0),selected_(0),status_() {}
+        : MFD(w,h,vessel),page_(0),selected_(0),status_(),pendingSaleId_() {}
     void Update(HDC hDC) override {
         Title(hDC,"OEM PLAYER FLEET");
         SelectDefaultFont(hDC,0);
@@ -4871,9 +4881,9 @@ public:
                 sprintf(line,"  PAID: %lld CR  AT: %.22s",(long long)r.acquisitionPrice,r.acquisitionLocationId.c_str());DrawLine(hDC,y,line);
             }
         }
-        DrawLine(hDC,y,"UP/DOWN: select  T: transfer control");
-        DrawLine(hDC,y,"Free target: within 100 m");
-        DrawLine(hDC,y,"Docked target: dock to same station");
+        DrawLine(hDC,y,"UP/DOWN: select  T: transfer");
+        DrawLine(hDC,y,"S: prepare sale  Y: confirm");
+        DrawLine(hDC,y,"Sale returns 70% of purchase");
         if(!status_.empty())DrawLine(hDC,y,status_.c_str());
     }
     bool ConsumeKeyBuffered(DWORD key) override {
@@ -4883,18 +4893,38 @@ public:
         if(key==OAPI_KEY_UP||key=='U'){
             if(selected_>0)--selected_;
             page_=selected_/4;
-            status_.clear();return true;
+            pendingSaleId_.clear();status_.clear();return true;
         }
         if(key==OAPI_KEY_DOWN||key=='D'){
             if(selected_+1<count)++selected_;
             page_=selected_/4;
-            status_.clear();return true;
+            pendingSaleId_.clear();status_.clear();return true;
         }
         if(key=='T'||key=='t'){
             const std::vector<oem::OwnedVesselRecord>& ships=g_bridge->playerFleet().vessels();
             if(selected_>=ships.size())return true;
             const oem::Result result=g_bridge->transferControlToOwnedVessel(ships[selected_].vesselId);
             status_=result.ok?"Control transferred.":result.message;
+            return true;
+        }
+        if(key=='S'||key=='s'){
+            const std::vector<oem::OwnedVesselRecord>& ships=g_bridge->playerFleet().vessels();
+            if(selected_>=ships.size())return true;
+            oem::Credits proceeds=0;
+            const oem::Result quote=oem::calculateShipSaleProceeds(ships[selected_].acquisitionPrice,proceeds);
+            if(!quote.ok){status_=quote.message;return true;}
+            pendingSaleId_=ships[selected_].vesselId;
+            char message[128];sprintf(message,"Sell for %lld CR? Press Y.",(long long)proceeds);
+            status_=message;return true;
+        }
+        if(key=='Y'||key=='y'){
+            if(pendingSaleId_.empty()){status_="Prepare a sale with S first.";return true;}
+            oem::Credits proceeds=0;
+            const std::string saleId=pendingSaleId_;
+            const oem::Result sold=g_bridge->sellOwnedVessel(saleId,proceeds);
+            pendingSaleId_.clear();
+            if(sold.ok){char message[128];sprintf(message,"Sold: +%lld CR",(long long)proceeds);status_=message;selected_=0;page_=0;}
+            else status_=sold.message;
             return true;
         }
         return false;
@@ -4904,15 +4934,16 @@ public:
         if(bt==0)return ConsumeKeyBuffered(OAPI_KEY_UP);
         if(bt==1)return ConsumeKeyBuffered(OAPI_KEY_DOWN);
         if(bt==2)return ConsumeKeyBuffered('T');
+        if(bt==3)return ConsumeKeyBuffered('S');
         return false;
     }
     char* ButtonLabel(int bt) override {
-        static char* labels[3]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER"};
-        return bt>=0&&bt<3?labels[bt]:0;
+        static char* labels[4]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER",(char*)"SELL"};
+        return bt>=0&&bt<4?labels[bt]:0;
     }
     int ButtonMenu(const MFDBUTTONMENU**menu)const override {
-        static const MFDBUTTONMENU items[3]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'}};
-        if(menu)*menu=items;return 3;
+        static const MFDBUTTONMENU items[4]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'},{"Prepare vessel sale",0,'S'}};
+        if(menu)*menu=items;return 4;
     }
     static int MsgProc(UINT msg,UINT mfd,WPARAM wparam,LPARAM lparam){
         if(msg==OAPI_MSG_MFD_OPENEDEX&&g_bridge){MFDMODEOPENSPEC*spec=(MFDMODEOPENSPEC*)wparam;return (int)(new OEMFleetMFD(spec->w,spec->h,(VESSEL*)lparam));}
@@ -4923,6 +4954,7 @@ private:
     std::size_t page_;
     std::size_t selected_;
     std::string status_;
+    std::string pendingSaleId_;
 };
 
 // Market operations are committed through EconomyJournalStore; the MFD never changes Orbiter physical cargo.
