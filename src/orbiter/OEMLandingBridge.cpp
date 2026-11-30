@@ -592,7 +592,7 @@ public:
           spaceportRegistryPath_(makeEconomyDataFilePath(hDLL, "spaceports.registry")),
           economicStations_(), economicStationsPath_(makeEconomyDataFilePath(hDLL, "economic_stations.registry")),
           spaceportRegistry_(), economicLocations_(), economicStationsReady_(false), cargoServicesReady_(false), ledger_(), cargoCatalog_(), economyReady_(false), journalReady_(false), sessionId_(),
-          currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0), fleet_(), fleetPath_(makeEconomyDataFilePath(hDLL, "player_fleet.registry")), shipCatalog_(), shipCatalogReady_(false), orbiterRoot_(makeOrbiterRoot(hDLL)), shipPurchaseSequence_(0) {
+          currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0), fleet_(), fleetPath_(makeEconomyDataFilePath(hDLL, "player_fleet.registry")), shipCatalog_(), shipCatalogReady_(false), orbiterRoot_(makeOrbiterRoot(hDLL)), shipPurchaseSequence_(0), pendingFocusTarget_() {
         g_bridge = this;
     }
 
@@ -721,7 +721,11 @@ public:
                     "Move within 100 metres of the purchased vessel before transferring control.");
         }
 
-        oapiSetFocusObject(targetHandle);
+        // Do not change focus from inside an MFD input callback. Orbiter may
+        // destroy/recreate vessel MFD instances during the focus transition,
+        // which can invalidate the currently executing MFD object. Defer the
+        // actual focus change to the module's next PostStep callback.
+        pendingFocusTarget_ = targetId;
         return oem::Result::success();
     }
 
@@ -2474,6 +2478,22 @@ public:
     }
 
     void clbkPostStep(double simt, double simdt, double mjd) override {
+        // Execute focus changes outside the MFD input callback. Changing focus
+        // while Orbiter is dispatching that callback can invalidate the MFD.
+        if (!pendingFocusTarget_.empty()) {
+            const std::string targetId = pendingFocusTarget_;
+            pendingFocusTarget_.clear();
+            char targetName[128] = {};
+            strncpy(targetName, targetId.c_str(), sizeof(targetName) - 1);
+            OBJHANDLE targetHandle = oapiGetVesselByName(targetName);
+            if (targetHandle && oapiIsVessel(targetHandle)) {
+                oapiWriteLog((char*)"OEM Fleet: applying deferred vessel focus transfer.");
+                oapiSetFocusObject(targetHandle);
+            } else {
+                oapiWriteLog((char*)"OEM Fleet: deferred focus target no longer exists.");
+            }
+        }
+
         // The first positive-time sample is the baseline. simt=0 telemetry can
         // contain transient vessel states during scenario initialization.
         if (simt <= 0.0) return;
@@ -4195,6 +4215,7 @@ private:
     bool shipCatalogReady_;
     std::string orbiterRoot_;
     unsigned long shipPurchaseSequence_;
+    std::string pendingFocusTarget_;
 };
 
 class OEMFlightLogMFD : public MFD {
