@@ -194,21 +194,24 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 
 ### Player fleet ownership and ship purchasing — implementation in progress
 
-The initial native orbital shipyard slice is implemented on `feature/ship-purchasing`:
+Orbital purchasing and initial fuel delivery have been implemented and runtime-tested by the user. Planetary-surface purchasing is implemented on `feature/ship-purchasing` and awaits its first in-game validation.
 
-- [x] Portable ship catalogue, delivery-compatibility and affordability quote model with automated tests.
+- [x] Portable ship catalogue, delivery-compatibility and affordability quote model with automated tests, including surface-only delivery eligibility.
 - [x] Discover installed vessel classes from `Config/Vessels` and require the configured module DLL (or built-in Orbiter module); discovery alone never grants sale eligibility.
-- [x] Restrict the purchasable catalogue to an explicit `OEMData/shipyard_catalog.cfg` allowlist; create a commented empty template by default, with per-class display name, fixed price, size and delivery flags. Unlisted vessel classes (including stations, satellites and test objects) are excluded.
+- [x] Restrict the purchasable catalogue to an explicit `OEMData/shipyard_catalog.cfg` allowlist; create a commented empty template by default, with per-class display name, fixed price, size and orbital/surface delivery flags. Unlisted vessel classes are excluded.
 - [x] Persist purchased-vessel ownership in a versioned fleet registry with atomic replacement, idempotent identity and corruption-safe loading.
-- [x] Add OEM Shipyard MFD (key B) with two-step confirmation and OEM Player Fleet MFD (key V).
-- [x] Create real Orbiter vessels through `oapiCreateVesselEx`, starting with empty propellant tanks.
+- [x] Add OEM Shipyard MFD (key B) with two-step confirmation and OEM Player Fleet MFD (key V); filter available classes by the current orbital or planetary delivery location.
+- [x] Create real Orbiter vessels through `oapiCreateVesselEx`.
 - [x] For orbital shipyards, use a size-scaled radial delivery offset from a registered free-flight station and reject a point within the clearance radius of another vessel.
+- [x] For planetary shipyards, resolve the registered base and body coordinates, choose a nearby candidate surface position, reject occupied positions, and create the vessel in a landed state.
+- [x] Deliver an initial fuel reserve equal to 10% of actual combined tank capacity; charge it separately using the existing location/body-specific propellant pricing and durable propellant transaction journal.
 - [x] Persist ownership before charging through the existing version-1 durable debit record; startup reconciliation removes uncharged purchase intents and orphaned OEMBUY vessels.
-- [x] Add configurable class-specific prices and delivery rules through the shipyard allowlist. Surface delivery remains reserved for the future planetary shipyard implementation.
-- [ ] Add planetary-surface shipyards with compatible landed vessel classes, valid base coordinates and terrain clearance.
+- [x] Add configurable class-specific prices and orbital/surface delivery rules through the shipyard allowlist.
 - [x] Initial fleet MFD shows purchased vessels, presence/missing status, class, acquisition price and acquisition location.
+- [x] User runtime-tested orbital purchase, vessel creation, initial 10% fuel, separate fuel debit and scenario reload; no repeated purchase debit occurred after reload.
+- [ ] User runtime-test planetary purchase: landed state, terrain contact, safe spacing from existing vessels, fuel reserve and scenario save/reload.
+- [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
 - [ ] Expand fleet MFD to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
-- [ ] Runtime-test purchase, physical creation, insufficient funds, scenario reload, missing/renamed vessels and duplicate prevention in Orbiter 2010.
 
 - [ ] Ownership default rule: every Orbiter vessel not explicitly registered in `EconomicStationRegistry` is presumed to be player-owned; there are no autonomous physical NPC vessels in the current design.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
@@ -217,30 +220,13 @@ The initial native orbital shipyard slice is implemented on `feature/ship-purcha
 
 - [x] Add a persistent player-owned vessel registry, separate from the general list of vessels currently present in Orbiter; purchased-vessel ownership survives scenario reloads and is reconciled against durable purchase debits.
 - [x] Add an in-game ship catalogue based on explicitly approved vessel classes that are actually installed in the user's Orbiter configuration; scan Config/Vessels, validate the class and referenced module, and apply the `shipyard_catalog.cfg` allowlist.
-- [x] Support purchasing an available ship from an eligible registered orbital station, with class, price and delivery location shown before confirmation. Planetary-surface shipyards remain future work.
+- [x] Support purchasing an available ship from an eligible registered orbital station or registered planetary surface spaceport, with class, price and delivery location shown before confirmation.
 - [x] Use the Orbiter SDK live vessel-creation API (`oapiCreateVesselEx`) and `VESSELSTATUS2` to instantiate a real vessel during the running simulation.
-- [x] Validate installed class, account balance, registered-station eligibility, free-flight reference body and spawn clearance before charging. Persist ownership before the existing v1 durable debit; startup reconciliation removes uncharged intents/orphans, and purchase IDs are idempotent.
-- [x] For orbital delivery, create the ship at a size-scaled radial offset from a registered free-flight station and refuse if another vessel is inside the clearance radius; the initial tank state is explicitly empty.\n- [ ] Extend spawn validation to planetary surface delivery, terrain/base clearance and class-specific landed states.
+- [x] Validate installed class, account balance, delivery eligibility, reference body/base and vessel spawn clearance before charging. Persist ownership before the existing v1 durable debit; startup reconciliation removes uncharged intents/orphans, and purchase IDs are idempotent.
 - [x] Persist ownership independently of runtime vessel handles and reconcile purchase records against the durable company debit and vessel name on scenario load. Missing vessels remain recorded and are shown as missing.
 - [x] Integrate purchases with the company ledger using the existing backward-compatible v1 durable debit record, plus the separate persistent fleet registry. The journal schema/version is unchanged.
-- [x] Add the initial OEM Player Fleet MFD showing purchased ships, presence/missing status, class, acquisition price and acquisition location.\n- [ ] Expand fleet management to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
+- [x] Add the initial OEM Player Fleet MFD showing purchased ships, presence/missing status, class, acquisition price and acquisition location.
 - [x] Treat SDK vessel creation as creation of an instance of an already installed vessel class, not arbitrary generation of a new spacecraft design.
-- [ ] Verify live creation, scenario save/reload persistence, ownership recovery, duplicate prevention, and rollback/failure handling in the target Orbiter runtime before release.
-### Debt collection and player asset ownership — planned
-
-- [ ] Allow monetary penalties to exceed the player's available balance; debit available funds and record the remainder as an explicit outstanding debt in the durable economy ledger.
-- [ ] Allow the player to repay debt through normal earnings, trading, and further missions; do not automatically prohibit mission acceptance solely because the player is in debt.
-- [ ] Add a persistent player-asset registry before implementing repossession. Orbiter does not inherently identify which vessels are player-owned or provide a universal market valuation, so ownership and valuation must be explicit and evidence-based.
-- [ ] Model repossession as a probability-based collection action whose likelihood can depend on debt size, age/delinquency, and other documented factors; define and balance the exact probability policy later.
-- [ ] Protect the player's sole vessel from repossession. If it is the only registered player-owned vessel, retain the debt and let the player work it off.
-- [ ] If the player owns additional eligible assets, sell the minimum necessary asset(s), beginning with the lowest current market value, at the applicable market valuation; apply proceeds to debt and return any surplus to the player's account.
-- [ ] If proceeds do not cover the debt, retain the unpaid remainder. Record each seizure, sale, debt payment, and surplus refund as durable, idempotent economy transactions.
-- [ ] Define safeguards for valuation, ownership changes, active-vessel protection, and sale integration with actual Orbiter vessel state before enabling automatic repossession.
-
-## Phase D — production and infrastructure
-- [ ] Production recipes, inputs, outputs, and cycle timing.
-- [ ] Station infrastructure and operating costs.
-- [ ] Supply/demand effects and market balancing.
 
 ## Phase E — fleet and company growth
 - [ ] Vessel profiles and operating costs.
