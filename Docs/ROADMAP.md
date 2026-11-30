@@ -218,6 +218,7 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] Require free-flight targets to be within 100 metres of the currently focused vessel.
 - [x] Allow transfer to a docked target when the focused vessel is docked directly to that target, or when both vessels share the same docking partner (station or ship); transfer never detaches either vessel.
 - [x] User runtime-tested fleet focus transfer on a planetary surface; the active vessel switched to the purchased target without Orbiter crashing.
+- [x] User runtime-tested docking two ships and transferring control between them; docking and focus transfer both work.
 - [ ] Runtime-test free-flight proximity transfer, rejection outside 100 metres, direct ship-to-ship transfer, transfer between ships sharing a station/ship docking partner, and rejection when not physically connected.
 
 - [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
