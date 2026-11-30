@@ -221,6 +221,12 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] User runtime-tested docking two ships and transferring control between them; docking and focus transfer both work.
 - [ ] Runtime-test free-flight proximity transfer, rejection outside 100 metres, direct ship-to-ship transfer, transfer between ships sharing a station/ship docking partner, and rejection when not physically connected.
 
+- [x] Add a 70% resale valuation based on the original OEM acquisition price, rounded down using overflow-safe integer arithmetic.
+- [x] Add replay-safe ship-sale journal entries that credit the company account exactly once; reconcile sold purchase records and remove leftover scenario vessels after reload.
+- [x] Add fleet MFD sale preparation and explicit confirmation; only OEM-purchased vessels are eligible, and the currently focused vessel cannot be sold.
+- [x] Require the sold vessel to be physically present at a registered orbital station or planetary spaceport; refuse sale while OEM cargo or active assigned missions/contracts remain.
+- [ ] Runtime-test ship sale at an orbital shipyard and planetary spaceport, including 70% payout, vessel removal, fleet registry update, and save/reload recovery.
+
 - [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
 - [ ] Reconcile OEM purchase records against live Orbiter vessels on scenario load; retain missing purchase records for recovery and display them as missing.
