@@ -11,7 +11,7 @@
 namespace oem { namespace {
 std::string hexEncode(const std::string& s){static const char d[]="0123456789ABCDEF";std::string o;for(std::size_t i=0;i<s.size();++i){unsigned char c=(unsigned char)s[i];o.push_back(d[c>>4]);o.push_back(d[c&15]);}return o;}
 bool hexDecode(const std::string&s,std::string&o){if(s.empty()||s.size()%2)return false;o.clear();for(std::size_t i=0;i<s.size();i+=2){char a=s[i],b=s[i+1];int h=a>='0'&&a<='9'?a-'0':a>='A'&&a<='F'?a-'A'+10:-1;int l=b>='0'&&b<='9'?b-'0':b>='A'&&b<='F'?b-'A'+10:-1;if(h<0||l<0)return false;o.push_back((char)((h<<4)|l));}return !o.empty();}
-bool number(const std::string&s,unsigned long long&v){if(s.empty())return false;char*e=0;unsigned long long n=_strtoui64(s.c_str(),&e,10);if(!e||*e)return false;v=n;return true;}
+bool number(const std::string&s,unsigned long long&v){if(s.empty())return false;char*e=0;unsigned long long n=strtoull(s.c_str(),&e,10);if(!e||*e)return false;v=n;return true;}
 bool replaceFile(const std::string&a,const std::string&b){
 #ifdef _WIN32
 return MoveFileExA(a.c_str(),b.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
