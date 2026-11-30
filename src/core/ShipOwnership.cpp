@@ -73,6 +73,16 @@ bool ShipCatalog::find(const std::string& name,ShipDefinition& d)const{
 const std::vector<ShipDefinition>& ShipCatalog::entries()const{return entries_;}
 void ShipCatalog::clear(){entries_.clear();index_.clear();}
 
+Result calculateShipSaleProceeds(Credits acquisitionPrice, Credits& proceeds) {
+    if (acquisitionPrice <= 0)
+        return Result::failure("SHIP_SALE_PRICE", "Acquisition price must be positive.");
+    // Integer arithmetic deliberately rounds down and cannot overflow.
+    proceeds = (acquisitionPrice / 10) * 7 + ((acquisitionPrice % 10) * 7) / 10;
+    if (proceeds <= 0)
+        return Result::failure("SHIP_SALE_VALUE", "Calculated resale value is not positive.");
+    return Result::success();
+}
+
 Result createShipPurchaseQuote(const ShipCatalog& catalog,const std::string& purchaseId,
         const std::string& className,const std::string& locationId,ShipDeliveryKind kind,
         Credits balance,SimulationSeconds time,ShipPurchaseQuote& quote) {
