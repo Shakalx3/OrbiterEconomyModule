@@ -194,7 +194,7 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 
 ### Player fleet ownership and ship purchasing — implementation in progress
 
-Orbital purchasing and initial fuel delivery have been implemented and runtime-tested by the user. Planetary-surface purchasing is implemented on `feature/ship-purchasing` and awaits its first in-game validation.
+Orbital purchasing and initial fuel delivery have been implemented and runtime-tested by the user. Planetary-surface purchasing is implemented on `feature/ship-purchasing` and runtime-tested by the user: vessel creation, initial fuel, and scenario save/reload work. Automatic DeltaGlider landing-gear deployment remains an accepted vehicle-specific limitation.
 
 - [x] Portable ship catalogue, delivery-compatibility and affordability quote model with automated tests, including surface-only delivery eligibility.
 - [x] Discover installed vessel classes from `Config/Vessels` and require the configured module DLL (or built-in Orbiter module); discovery alone never grants sale eligibility.
@@ -208,10 +208,10 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] Persist ownership before charging through the existing version-1 durable debit record; startup reconciliation removes uncharged purchase intents and orphaned OEMBUY vessels.
 - [x] Add configurable class-specific prices and orbital/surface delivery rules through the shipyard allowlist.
 - [x] Add optional per-class surface gear key handling; the stock DeltaGlider catalogue entry sends its G key to deploy landing gear after planetary creation.
-- [ ] User runtime-test automatic landing-gear deployment and confirm the new vessel settles correctly on its landing gear; CI cannot verify vessel-specific in-simulator key handling.
+- [x] Close automatic landing-gear deployment as an accepted limitation: the configured DeltaGlider G-key attempt did not deploy the gear in the user's Orbiter runtime. Ship creation, fuel delivery, and persistence work; do not block shipyard progress on this vehicle-specific issue.
 - [x] Initial fleet MFD shows purchased vessels, presence/missing status, class, acquisition price and acquisition location.
 - [x] User runtime-tested orbital purchase, vessel creation, initial 10% fuel, separate fuel debit and scenario reload; no repeated purchase debit occurred after reload.
-- [ ] User runtime-test planetary purchase: landed state, terrain contact, safe spacing from existing vessels, fuel reserve and scenario save/reload.
+- [x] User runtime-tested planetary purchase: the vessel is created at the surface shipyard, receives its initial fuel reserve, and survives scenario save/reload. Landing gear remains retracted; this is an accepted limitation.
 - [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
 - [ ] Expand fleet MFD to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
 
