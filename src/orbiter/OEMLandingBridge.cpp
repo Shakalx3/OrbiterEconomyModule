@@ -656,6 +656,75 @@ public:
         return oem::Result::success();
     }
 
+    // Transfer control only to a purchased vessel that is physically reachable.
+    // A free-flight target must be within 100 m. If the target is docked, the
+    // focused vessel must be docked to the very same station.
+    oem::Result transferControlToOwnedVessel(const std::string& targetId) const {
+        if (targetId.empty() || !fleet_.isOwned(targetId))
+            return oem::Result::failure("FLEET_TARGET_NOT_OWNED",
+                "Only vessels purchased through the OEM shipyard can be selected.");
+        OBJHANDLE currentHandle = oapiGetFocusObject();
+        if (!currentHandle || !oapiIsVessel(currentHandle))
+            return oem::Result::failure("FLEET_NO_ACTIVE_VESSEL",
+                "There is no active player vessel.");
+        char currentName[128] = {};
+        oapiGetObjectName(currentHandle, currentName, sizeof(currentName));
+        if (targetId == currentName)
+            return oem::Result::failure("FLEET_ALREADY_ACTIVE",
+                "This vessel is already under player control.");
+        char targetName[128] = {};
+        strncpy(targetName, targetId.c_str(), sizeof(targetName) - 1);
+        OBJHANDLE targetHandle = oapiGetVesselByName(targetName);
+        if (!targetHandle)
+            return oem::Result::failure("FLEET_TARGET_MISSING",
+                "The selected purchased vessel is not present in this scenario.");
+        VESSEL* current = oapiGetVesselInterface(currentHandle);
+        VESSEL* target = oapiGetVesselInterface(targetHandle);
+        if (!current || !target)
+            return oem::Result::failure("FLEET_INTERFACE",
+                "Could not access one of the vessel interfaces.");
+
+        bool targetDocked = false;
+        OBJHANDLE targetStation = 0;
+        for (UINT i = 0; i < target->DockCount(); ++i) {
+            DOCKHANDLE dock = target->GetDockHandle(i);
+            if (!dock) continue;
+            OBJHANDLE other = target->GetDockStatus(dock);
+            if (other && oapiIsVessel(other)) {
+                targetDocked = true;
+                targetStation = other;
+                break;
+            }
+        }
+        if (targetDocked) {
+            bool sameStation = false;
+            for (UINT i = 0; i < current->DockCount(); ++i) {
+                DOCKHANDLE dock = current->GetDockHandle(i);
+                if (dock && current->GetDockStatus(dock) == targetStation) {
+                    sameStation = true;
+                    break;
+                }
+            }
+            if (!sameStation)
+                return oem::Result::failure("FLEET_NOT_AT_SAME_STATION",
+                    "Dock the active vessel to the same station as the target vessel before transferring control.");
+        } else {
+            VECTOR3 currentPos, targetPos;
+            current->GetGlobalPos(currentPos);
+            target->GetGlobalPos(targetPos);
+            const double dx = currentPos.x - targetPos.x;
+            const double dy = currentPos.y - targetPos.y;
+            const double dz = currentPos.z - targetPos.z;
+            const double distanceSquared = dx*dx + dy*dy + dz*dz;
+            if (!_finite(distanceSquared) || distanceSquared > 100.0*100.0)
+                return oem::Result::failure("FLEET_TOO_FAR",
+                    "Move within 100 metres of the purchased vessel before transferring control.");
+        }
+
+        oapiSetFocusObject(targetHandle);
+        return oem::Result::success();
+    }
+
     bool isFocusedVessel(const std::string& vesselId) const {
         OBJHANDLE focus = oapiGetFocusObject();
         if (!focus || !oapiIsVessel(focus) || vesselId.empty()) return false;
@@ -4669,7 +4738,8 @@ private:
 // Persistent purchase records are separate from Orbiter's transient vessel handles.
 class OEMFleetMFD : public MFD {
 public:
-    OEMFleetMFD(DWORD w,DWORD h,VESSEL*vessel):MFD(w,h,vessel),page_(0){}
+    OEMFleetMFD(DWORD w,DWORD h,VESSEL*vessel)
+        : MFD(w,h,vessel),page_(0),selected_(0),status_() {}
     void Update(HDC hDC) override {
         Title(hDC,"OEM PLAYER FLEET");
         SelectDefaultFont(hDC,0);
@@ -4681,44 +4751,64 @@ public:
         const std::size_t pageSize=4;
         const std::size_t pages=ships.empty()?1:(ships.size()+pageSize-1)/pageSize;
         if(page_>=pages)page_=pages-1;
+        if(!ships.empty() && selected_>=ships.size())selected_=ships.size()-1;
         sprintf(line,"PAGE %lu / %lu",(unsigned long)(page_+1),(unsigned long)pages);DrawLine(hDC,y,line);
-        if(ships.empty()){DrawLine(hDC,y,"No OEM-purchased vessels recorded.");}
-        else {
+        if(ships.empty()) {
+            DrawLine(hDC,y,"No OEM-purchased vessels recorded.");
+        } else {
             const std::size_t first=page_*pageSize;
             const std::size_t last=(std::min)(first+pageSize,ships.size());
             for(std::size_t i=first;i<last;++i){
                 const oem::OwnedVesselRecord&r=ships[i];
                 char name[128];strncpy(name,r.vesselId.c_str(),sizeof(name)-1);name[sizeof(name)-1]=0;
                 const bool present=oapiGetVesselByName(name)!=0;
-                sprintf(line,"%-20.20s %s",r.vesselId.c_str(),present?"PRESENT":"MISSING");DrawLine(hDC,y,line);
+                sprintf(line,"%c%-19.19s %s",i==selected_?'>':' ',r.vesselId.c_str(),present?"PRESENT":"MISSING");DrawLine(hDC,y,line);
                 sprintf(line,"  CLASS: %.34s",r.className.c_str());DrawLine(hDC,y,line);
                 sprintf(line,"  PAID: %lld CR  AT: %.22s",(long long)r.acquisitionPrice,r.acquisitionLocationId.c_str());DrawLine(hDC,y,line);
             }
         }
-        DrawLine(hDC,y,"UP/DOWN: change page");
-        DrawLine(hDC,y,"Missing entries are retained; ownership is not reassigned.");
+        DrawLine(hDC,y,"UP/DOWN: select  T: transfer control");
+        DrawLine(hDC,y,"Free target: within 100 m");
+        DrawLine(hDC,y,"Docked target: dock to same station");
+        if(!status_.empty())DrawLine(hDC,y,status_.c_str());
     }
     bool ConsumeKeyBuffered(DWORD key) override {
         if(!g_bridge)return false;
         const std::size_t count=g_bridge->playerFleet().vessels().size();
-        const std::size_t pages=count==0?1:(count+3)/4;
-        if(key==OAPI_KEY_UP||key=='U'){if(page_>0)--page_;return true;}
-        if(key==OAPI_KEY_DOWN||key=='D'){if(page_+1<pages)++page_;return true;}
+        if(count==0)return false;
+        if(key==OAPI_KEY_UP||key=='U'){
+            if(selected_>0)--selected_;
+            page_=selected_/4;
+            status_.clear();return true;
+        }
+        if(key==OAPI_KEY_DOWN||key=='D'){
+            if(selected_+1<count)++selected_;
+            page_=selected_/4;
+            status_.clear();return true;
+        }
+        if(key=='T'||key=='t'){
+            const std::vector<oem::OwnedVesselRecord>& ships=g_bridge->playerFleet().vessels();
+            if(selected_>=ships.size())return true;
+            const oem::Result result=g_bridge->transferControlToOwnedVessel(ships[selected_].vesselId);
+            status_=result.ok?"Control transferred.":result.message;
+            return true;
+        }
         return false;
     }
     bool ConsumeButton(int bt,int event) override {
         if(!(event&PANEL_MOUSE_LBDOWN))return false;
         if(bt==0)return ConsumeKeyBuffered(OAPI_KEY_UP);
         if(bt==1)return ConsumeKeyBuffered(OAPI_KEY_DOWN);
+        if(bt==2)return ConsumeKeyBuffered('T');
         return false;
     }
     char* ButtonLabel(int bt) override {
-        static char* labels[2]={(char*)"UP",(char*)"DOWN"};
-        return bt>=0&&bt<2?labels[bt]:0;
+        static char* labels[3]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER"};
+        return bt>=0&&bt<3?labels[bt]:0;
     }
     int ButtonMenu(const MFDBUTTONMENU**menu)const override {
-        static const MFDBUTTONMENU items[2]={{"Previous fleet page",0,'U'},{"Next fleet page",0,'D'}};
-        if(menu)*menu=items;return 2;
+        static const MFDBUTTONMENU items[3]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'}};
+        if(menu)*menu=items;return 3;
     }
     static int MsgProc(UINT msg,UINT mfd,WPARAM wparam,LPARAM lparam){
         if(msg==OAPI_MSG_MFD_OPENEDEX&&g_bridge){MFDMODEOPENSPEC*spec=(MFDMODEOPENSPEC*)wparam;return (int)(new OEMFleetMFD(spec->w,spec->h,(VESSEL*)lparam));}
@@ -4727,6 +4817,8 @@ public:
 private:
     void DrawLine(HDC hDC,int&y,const char*text){TextOutA(hDC,4,y,text,(int)strlen(text));y+=(int)ch;}
     std::size_t page_;
+    std::size_t selected_;
+    std::string status_;
 };
 
 // Market operations are committed through EconomyJournalStore; the MFD never changes Orbiter physical cargo.
