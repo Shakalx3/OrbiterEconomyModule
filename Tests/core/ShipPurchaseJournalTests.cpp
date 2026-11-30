@@ -43,6 +43,17 @@ int main(){
     oem::OwnedVesselRecord restored;assert(recoveredFleet.findByPurchase("purchase-42",restored));
     assert(restored.vesselId=="OEM-SHIP-42"&&restored.acquisitionPrice==25000);
     assert(journal.load(path,catalog,recoveredLedger,inventories,manifests).ok);
+    oem::Credits resale=0;assert(oem::calculateShipSaleProceeds(vessel.acquisitionPrice,resale).ok&&resale==17500);
+    assert(journal.creditShipSale(path,vessel.purchaseId,vessel.vesselId,"company",resale,1200,ledger).ok);
+    assert(ledger.getBalance("company",balance)&&balance==92500);
+    assert(journal.creditShipSale(path,vessel.purchaseId,vessel.vesselId,"company",resale,1200,ledger).ok);
+    assert(ledger.getBalance("company",balance)&&balance==92500);
+    oem::Ledger saleRecovered;assert(saleRecovered.createAccount("company",100000).ok);
+    std::map<std::string,oem::CargoServiceInventory> saleInventories;
+    std::map<std::string,oem::CargoManifest> saleManifests;
+    assert(journal.load(path,catalog,saleRecovered,saleInventories,saleManifests).ok);
+    assert(saleRecovered.getBalance("company",balance)&&balance==92500);
+    assert(saleRecovered.hasOperation("ship-sale:purchase-42"));
     std::remove("oem_player_fleet_test.registry");
     std::remove(path.c_str());return 0;
 }
