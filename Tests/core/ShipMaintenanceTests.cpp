@@ -1,0 +1,4 @@
+#include "../../src/core/ShipMaintenance.h"
+#include <cassert>
+#include <cstdio>
+int main(){oem::ShipMaintenanceBook b;assert(b.ensure("OEM-1",250000).ok);oem::ShipMaintenanceRecord r;assert(b.find("OEM-1",r)&&r.conditionBasisPoints==10000);assert(b.addFlightTime("OEM-1",36000).ok);assert(b.find("OEM-1",r)&&r.conditionBasisPoints==9990);oem::Credits c=0;assert(b.repairCost("OEM-1",10000,c).ok&&c==50);assert(b.restore("OEM-1",10000).ok);assert(b.find("OEM-1",r)&&r.conditionBasisPoints==10000);assert(b.save("oem_maintenance_test.dat").ok);oem::ShipMaintenanceBook x;assert(x.load("oem_maintenance_test.dat").ok);assert(x.find("OEM-1",r)&&r.conditionBasisPoints==10000);std::remove("oem_maintenance_test.dat");std::remove("oem_maintenance_test.dat.tmp");return 0;}
