@@ -241,7 +241,7 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Preserve the existing business logic, persistence, permissions, and transaction-confirmation safeguards while consolidating presentation and input handling; this is a UI integration, not a rewrite of the underlying systems.
 - [ ] Provide a persistent overview with key company/fleet/location information and clear status/notifications, while keeping detailed screens one or two navigation actions away.
 - [ ] Standardize controls and selection behavior across sections, including keyboard/MFD button navigation, paging, back navigation, and contextual actions; avoid conflicting key assignments between modules.
-- [ ] Keep the interface usable within Orbiter's MFD dimensions: adaptive text layout, concise summaries, predictable paging, and no reliance on multiple simultaneously open MFDs.
+- [ ] Keep the interface usable within Orbiter's MFD dimensions: **hard limit of 35 characters per text line** (including headings, status messages, menus, and button labels); wrap or paginate longer content, use concise summaries, and do not rely on multiple simultaneously open MFDs.
 - [ ] Add a migration/compatibility pass so existing individual MFD entry points can remain available temporarily during development, then retire redundant registrations only after the unified interface has equivalent coverage.
 - [ ] Runtime-test every consolidated section in Orbiter 2010, including market transactions, mission acceptance/completion, refuelling, ship purchase, fleet transfer, and save/reload behavior.
 
