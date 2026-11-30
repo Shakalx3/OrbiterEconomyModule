@@ -612,10 +612,6 @@ public:
         return economicStations_.isStation(vesselId);
     }
 
-    bool isPlayerOwnedVessel(const std::string& vesselId) const {
-        return oem::isPlayerOwnedVessel(vesselId, economicStations_.vesselIds());
-    }
-
     oem::Result setEconomicStationRegistered(const std::string& vesselId, bool enabled) {
         if (!economicStationsReady_)
             return oem::Result::failure("ECONOMIC_STATION_UNAVAILABLE", "Station registry did not load safely; existing data was left untouched.");
