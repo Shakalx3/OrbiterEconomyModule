@@ -9,6 +9,8 @@
 #include <vector>
 #include <string>
 #include <math.h>
+#include <float.h>
+#include <ctype.h>
 #include <fstream>
 #include <sstream>
 #include <locale>
@@ -44,6 +46,7 @@
 #include "../core/PrimaryResourceConfig.h"
 #include "../core/ProductionRecipeConfig.h"
 #include "../core/MarketPricing.h"
+#include "../core/ShipOwnership.h"
 
 namespace {
 
@@ -57,6 +60,8 @@ int g_missionBoardMode = -1;
 int g_economicAdminMode = -1;
 int g_propellantMonitorMode = -1;
 int g_propellantRefuelMode = -1;
+int g_fleetMode = -1;
+int g_shipPurchaseMode = -1;
 
 bool addBuiltInMarketCommodities(oem::CargoCatalog& catalog) {
     const std::vector<oem::CargoDefinition>& entries = catalog.entries();
@@ -131,6 +136,134 @@ std::string encodePathComponent(const std::string& value) {
         encoded.push_back(digits[c & 15]);
     }
     return encoded;
+}
+
+std::string makeOrbiterRoot(HINSTANCE module) {
+    char path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameA(module, path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return std::string();
+    std::string result(path);
+    std::string::size_type slash = result.find_last_of("\\/");
+    if (slash == std::string::npos) return std::string();
+    result.erase(slash);
+    slash = result.find_last_of("\\/");
+    if (slash == std::string::npos) return std::string();
+    const std::string parent = result.substr(slash + 1);
+    if (_stricmp(parent.c_str(), "Plugin") == 0) {
+        result.erase(slash);
+        slash = result.find_last_of("\\/");
+        if (slash == std::string::npos) return std::string();
+    }
+    const std::string modules = result.substr(result.find_last_of("\\/") + 1);
+    if (_stricmp(modules.c_str(), "Modules") == 0) result.erase(result.find_last_of("\\/"));
+    return result;
+}
+
+std::string trimShipConfig(const std::string& value) {
+    const std::string::size_type first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return std::string();
+    const std::string::size_type last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+
+bool readShipClassDefinition(const std::string& root, const std::string& relativeClass,
+                             oem::ShipDefinition& definition) {
+    if (relativeClass.empty() || relativeClass.find("..") != std::string::npos) return false;
+    std::string configPath = root + "\\Config\\Vessels\\" + relativeClass + ".cfg";
+    std::ifstream input(configPath.c_str());
+    if (!input.is_open()) return false;
+    std::string module, displayName, configuredClass, line;
+    double emptyMass = 10000.0, maxFuel = 0.0, vesselSize = 100.0;
+    while (std::getline(input, line)) {
+        line = trimShipConfig(line);
+        if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+        const std::string::size_type equals = line.find('=');
+        if (equals == std::string::npos) continue;
+        std::string key = trimShipConfig(line.substr(0, equals));
+        std::string value = trimShipConfig(line.substr(equals + 1));
+        for (std::size_t i = 0; i < key.size(); ++i)
+            key[i] = (char)tolower((unsigned char)key[i]);
+        if (key == "module") module = value;
+        else if (key == "classname" && !value.empty()) configuredClass = value;
+        else if (key == "name" && !value.empty()) displayName = value;
+        else if (key == "emptymass" || key == "empty_mass") {
+            char* end = 0; const double parsed = strtod(value.c_str(), &end);
+            if (end && *end == 0 && parsed > 0.0 && _finite(parsed)) emptyMass = parsed;
+        } else if (key == "size") {
+            char* end = 0; const double parsed = strtod(value.c_str(), &end);
+            if (end && *end == 0 && parsed > 0.0 && _finite(parsed)) vesselSize = parsed;
+        } else if (key == "maxfuel" || key == "max_fuel") {
+            char* end = 0; const double parsed = strtod(value.c_str(), &end);
+            if (end && *end == 0 && parsed >= 0.0 && _finite(parsed)) maxFuel = parsed;
+        }
+    }
+    if (module.empty()) return false;
+    if (_stricmp(module.c_str(), "Orbiter") != 0) {
+        std::string modulePath;
+        if (module.find(':') != std::string::npos || (!module.empty() && (module[0] == '\\' || module[0] == '/')))
+            modulePath = module;
+        else if (_strnicmp(module.c_str(), "Modules\\", 8) == 0 || _strnicmp(module.c_str(), "Modules/", 8) == 0)
+            modulePath = root + "\\" + module;
+        else
+            modulePath = root + "\\Modules\\" + module;
+        if (modulePath.size() < 4 || _stricmp(modulePath.substr(modulePath.size()-4).c_str(), ".dll") != 0)
+            modulePath += ".dll";
+        if (GetFileAttributesA(modulePath.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+    }
+    const long double estimated = 1000.0L + (long double)emptyMass * 0.5L +
+                                  (long double)maxFuel * 0.1L;
+    if (!(estimated > 0.0L) || estimated > (long double)LLONG_MAX) return false;
+    std::string resolvedClass = configuredClass.empty() ? relativeClass : configuredClass;
+    if (!configuredClass.empty() && configuredClass.find('\\') == std::string::npos &&
+        configuredClass.find('/') == std::string::npos) {
+        const std::string::size_type folder = relativeClass.find_last_of("\\/");
+        if (folder != std::string::npos) resolvedClass = relativeClass.substr(0, folder + 1) + configuredClass;
+    }
+    if (resolvedClass.empty() || resolvedClass.find("..") != std::string::npos) return false;
+    definition.className = resolvedClass;
+    definition.displayName = displayName.empty() ? resolvedClass : displayName;
+    definition.price = (oem::Credits)ceil(estimated);
+    definition.sizeMeters = vesselSize;
+    definition.orbitalDelivery = true;
+    definition.surfaceDelivery = false;
+    return true;
+}
+
+void scanShipClassDirectory(const std::string& root, const std::string& relativeDirectory,
+                            oem::ShipCatalog& catalog, unsigned int depth,
+                            const std::map<std::string, oem::ShipDefinition>& allowlist) {
+    if (depth > 8) return;
+    const std::string directory = root + "\\Config\\Vessels" +
+        (relativeDirectory.empty() ? std::string() : "\\" + relativeDirectory);
+    WIN32_FIND_DATAA data;
+    HANDLE search = FindFirstFileA((directory + "\\*").c_str(), &data);
+    if (search == INVALID_HANDLE_VALUE) return;
+    do {
+        if (data.cFileName[0] == '.' &&
+            (data.cFileName[1] == 0 || (data.cFileName[1] == '.' && data.cFileName[2] == 0)))
+            continue;
+        if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            const std::string child = relativeDirectory.empty()
+                ? data.cFileName : relativeDirectory + "\\" + data.cFileName;
+            scanShipClassDirectory(root, child, catalog, depth + 1, allowlist);
+            continue;
+        }
+        const std::string filename(data.cFileName);
+        if (filename.size() <= 4 || _stricmp(filename.substr(filename.size()-4).c_str(), ".cfg") != 0)
+            continue;
+        const std::string base = filename.substr(0, filename.size()-4);
+        const std::string className = relativeDirectory.empty()
+            ? base : relativeDirectory + "\\" + base;
+        oem::ShipDefinition detected;
+        if (!readShipClassDefinition(root, className, detected)) continue;
+        std::map<std::string, oem::ShipDefinition>::const_iterator approved =
+            allowlist.find(detected.className);
+        if (approved == allowlist.end()) continue;
+        oem::ShipDefinition definition = approved->second;
+        definition.className = detected.className;
+        catalog.add(definition);
+    } while (FindNextFileA(search, &data));
+    FindClose(search);
 }
 
 std::string makeCargoStockConfigPath(HINSTANCE module, const std::string& serviceId) {
@@ -335,6 +468,103 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
     return true;
 }
 
+
+bool loadShipyardAllowlist(const std::string& path,
+        std::map<std::string, oem::ShipDefinition>& allowlist, std::string& error) {
+    allowlist.clear();
+    const char* starter =
+        "OEM_SHIPYARD_CATALOG|1\n"
+        "# Only explicitly approved installed vessel classes appear in orbital or planetary shipyards.\n"
+        "# Add one record per purchasable class:\n"
+        "# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1|Surface gear key (optional)\n"
+        "# Optional key is currently G for stock DeltaGlider; omit it for other vessel classes.\n"
+        "# Example (uncomment only if this class exists in your Orbiter installation):\n"
+        "# S|DeltaGlider|Delta-Glider|250000|17|1|1|G\n";
+    if (!createStarterFileIfMissing(path, starter, "shipyard_catalog.cfg")) {
+        error = "Could not create or inspect OEMData/shipyard_catalog.cfg.";
+        return false;
+    }
+    std::ifstream input(path.c_str());
+    if (!input.is_open()) {
+        error = "Could not open OEMData/shipyard_catalog.cfg.";
+        return false;
+    }
+    std::string line;
+    bool header = false;
+    unsigned int lineNumber = 0;
+    while (std::getline(input, line)) {
+        ++lineNumber;
+        line = trimShipConfig(line);
+        if (line.empty() || line[0] == '#' || line[0] == ';') continue;
+        if (!header) {
+            if (line != "OEM_SHIPYARD_CATALOG|1") {
+                error = "Unsupported shipyard_catalog.cfg header; expected OEM_SHIPYARD_CATALOG|1.";
+                return false;
+            }
+            header = true;
+            continue;
+        }
+        std::vector<std::string> fields;
+        std::istringstream parser(line);
+        std::string field;
+        while (std::getline(parser, field, '|')) fields.push_back(trimShipConfig(field));
+        if (!line.empty() && line[line.size()-1] == '|') fields.push_back(std::string());
+        if ((fields.size() != 7 && fields.size() != 8) || fields[0] != "S" || fields[1].empty() ||
+            fields[1].find("..") != std::string::npos || fields[2].empty() ||
+            (fields.size() == 8 && fields[7] != "G" && fields[7] != "-")) {
+            char message[192];
+            sprintf(message, "Invalid shipyard_catalog.cfg record at line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        char* end = 0;
+        const double priceValue = strtod(fields[3].c_str(), &end);
+        if (!end || *end || !(priceValue > 0.0) || !_finite(priceValue) ||
+            priceValue > (double)LLONG_MAX) {
+            char message[192];
+            sprintf(message, "Invalid ship price at shipyard_catalog.cfg line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        end = 0;
+        const double size = strtod(fields[4].c_str(), &end);
+        if (!end || *end || !(size > 0.0) || !_finite(size)) {
+            char message[192];
+            sprintf(message, "Invalid ship size at shipyard_catalog.cfg line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        if ((fields[5] != "0" && fields[5] != "1") ||
+            (fields[6] != "0" && fields[6] != "1") ||
+            (fields[5] == "0" && fields[6] == "0")) {
+            char message[192];
+            sprintf(message, "Invalid delivery flags at shipyard_catalog.cfg line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        oem::ShipDefinition definition;
+        definition.className = fields[1];
+        definition.displayName = fields[2];
+        definition.price = (oem::Credits)ceil(priceValue);
+        definition.sizeMeters = size;
+        definition.orbitalDelivery = fields[5] == "1";
+        definition.surfaceDelivery = fields[6] == "1";
+        definition.surfaceGearKey = fields.size() == 8 && fields[7] == "G" ? 'G' : 0;
+        if (allowlist.find(definition.className) != allowlist.end()) {
+            char message[192];
+            sprintf(message, "Duplicate ship class in shipyard_catalog.cfg at line %u.", lineNumber);
+            error = message;
+            return false;
+        }
+        allowlist[definition.className] = definition;
+    }
+    if (!header) {
+        error = "shipyard_catalog.cfg is empty or has no OEM_SHIPYARD_CATALOG|1 header.";
+        return false;
+    }
+    return true;
+}
+
 class OEMLandingBridge : public oapi::Module {
 public:
     explicit OEMLandingBridge(HINSTANCE hDLL)
@@ -362,7 +592,7 @@ public:
           spaceportRegistryPath_(makeEconomyDataFilePath(hDLL, "spaceports.registry")),
           economicStations_(), economicStationsPath_(makeEconomyDataFilePath(hDLL, "economic_stations.registry")),
           spaceportRegistry_(), economicLocations_(), economicStationsReady_(false), cargoServicesReady_(false), ledger_(), cargoCatalog_(), economyReady_(false), journalReady_(false), sessionId_(),
-          currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0) {
+          currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0), fleet_(), fleetPath_(makeEconomyDataFilePath(hDLL, "player_fleet.registry")), shipCatalog_(), shipCatalogReady_(false), orbiterRoot_(makeOrbiterRoot(hDLL)), shipPurchaseSequence_(0) {
         g_bridge = this;
     }
 
@@ -371,6 +601,8 @@ public:
     }
 
     bool journalReady() const { return journalReady_; }
+    const oem::PlayerFleetRegistry& playerFleet() const { return fleet_; }
+    const oem::ShipCatalog& shipCatalog() const { return shipCatalog_; }
     const oem::EconomicLocationRegistry& economicLocations() const { return economicLocations_; }
     bool isCargoService(const std::string& vesselId) const {
         return cargoServices_.isRegistered(vesselId);
@@ -1200,6 +1432,343 @@ public:
             oapiWriteLog(log);
         }
         return result;
+    }
+
+    oem::Result performShipPurchase(const std::string& focusedVesselId,
+                                    const std::string& className,
+                                    std::string& createdVesselName) {
+        if (!economyReady_ || !journalReady_ || !shipCatalogReady_ || economyJournalPath_.empty())
+            return oem::Result::failure("SHIP_PURCHASE_UNAVAILABLE","Economy or installed ship catalogue is not ready.");
+        if (!isFocusedVessel(focusedVesselId))
+            return oem::Result::failure("SHIP_PURCHASE_FOCUS","Purchase must be initiated from the currently focused vessel.");
+        oem::PropellantPriceContext locationContext;
+        std::string displayLocation;
+        oem::Result result=resolvePropellantContext(focusedVesselId,locationContext,displayLocation);
+        if(!result.ok)return oem::Result::failure("SHIP_PURCHASE_LOCATION",
+            "Dock to a registered orbital station or land within the service radius of a registered planetary spaceport.");
+        if(locationContext.locationKind!=oem::PROPELLANT_LOCATION_ORBITAL_STATION&&
+           locationContext.locationKind!=oem::PROPELLANT_LOCATION_PLANETARY_SPACEPORT)
+            return oem::Result::failure("SHIP_PURCHASE_LOCATION","The current shipyard location does not support vessel delivery.");
+        oem::Credits balance=0;
+        if(!ledger_.getBalance("company",balance))
+            return oem::Result::failure("SHIP_PURCHASE_ACCOUNT","Company account is unavailable.");
+        char vesselName[64]={};
+        std::string purchaseId;
+        for(unsigned int attempt=0;attempt<32;++attempt){
+            ++shipPurchaseSequence_;
+            sprintf(vesselName,"OEMBUY%08lX%04lX",
+                (unsigned long)(currentSimulationTime_ & 0xffffffffLL),
+                (unsigned long)(shipPurchaseSequence_ & 0xffffUL));
+            char probe[64];strncpy(probe,vesselName,sizeof(probe)-1);probe[sizeof(probe)-1]=0;
+            oem::OwnedVesselRecord priorPurchase;
+            const std::string priorCharge = "propellant-charge:ship-purchase:" + std::string(vesselName);
+            if(!oapiGetVesselByName(probe)&&!fleet_.findByPurchase(vesselName,priorPurchase)&&
+               !ledger_.hasOperation(priorCharge)){
+                purchaseId=vesselName;break;
+            }
+        }
+        if(purchaseId.empty())
+            return oem::Result::failure("SHIP_PURCHASE_ID","Could not allocate a unique vessel purchase identity.");
+        oem::ShipDefinition selectedDefinition;
+        if(!shipCatalog_.find(className,selectedDefinition))
+            return oem::Result::failure("SHIP_CLASS_UNAVAILABLE","Selected vessel class disappeared from the installed catalogue.");
+        const oem::ShipDeliveryKind deliveryKind=
+            locationContext.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION
+                ?oem::SHIP_DELIVERY_ORBITAL:oem::SHIP_DELIVERY_SURFACE;
+        oem::ShipPurchaseQuote quote;
+        result=oem::createShipPurchaseQuote(shipCatalog_,purchaseId,className,
+            locationContext.locationId,deliveryKind,balance,
+            currentSimulationTime_,quote);
+        if(!result.ok)return result;
+
+        OBJHANDLE focus=oapiGetFocusObject();
+        VESSEL* buyer=focus&&oapiIsVessel(focus)?oapiGetVesselInterface(focus):0;
+        if(!buyer)return oem::Result::failure("SHIP_PURCHASE_BUYER","Focused vessel interface is unavailable.");
+        OBJHANDLE created=0;
+        std::string deliveryLocation=displayLocation;
+        if(deliveryKind==oem::SHIP_DELIVERY_ORBITAL){
+            OBJHANDLE stationHandle=0;
+            std::string stationName;
+            for(UINT i=0;i<buyer->DockCount();++i){
+                DOCKHANDLE dock=buyer->GetDockHandle(i);if(!dock)continue;
+                OBJHANDLE other=buyer->GetDockStatus(dock);if(!other||!oapiIsVessel(other))continue;
+                char name[128]={};oapiGetObjectName(other,name,sizeof(name));
+                if(name[0]&&economicStations_.isStation(name)){stationHandle=other;stationName=name;break;}
+            }
+            if(!stationHandle)
+                return oem::Result::failure("SHIP_PURCHASE_STATION","The focused vessel is not docked to a registered economic station.");
+            VESSEL* station=oapiGetVesselInterface(stationHandle);
+            if(!station)return oem::Result::failure("SHIP_PURCHASE_STATION","Registered station interface is unavailable.");
+            VESSELSTATUS2 stationStatus;ZeroMemory(&stationStatus,sizeof(stationStatus));
+            stationStatus.version=2;station->GetStatusEx(&stationStatus);
+            if(stationStatus.status!=0||!stationStatus.rbody)
+                return oem::Result::failure("SHIP_PURCHASE_SPAWN","The registered shipyard must be in free flight around a valid reference body.");
+            const double radius=sqrt(stationStatus.rpos.x*stationStatus.rpos.x+
+                stationStatus.rpos.y*stationStatus.rpos.y+stationStatus.rpos.z*stationStatus.rpos.z);
+            if(!(radius>1.0)||!_finite(radius))
+                return oem::Result::failure("SHIP_PURCHASE_SPAWN","Station orbital position is invalid.");
+            const double stationSize=station->GetSize()>0.0?station->GetSize():100.0;
+            const double offset=(std::max)(10000.0,(selectedDefinition.sizeMeters+stationSize)*2.0+5000.0);
+            const double ux=stationStatus.rpos.x/radius,uy=stationStatus.rpos.y/radius,uz=stationStatus.rpos.z/radius;
+            VECTOR3 stationGlobal;station->GetGlobalPos(stationGlobal);
+            VECTOR3 candidateGlobal={stationGlobal.x+ux*offset,stationGlobal.y+uy*offset,stationGlobal.z+uz*offset};
+            const double minimumSeparation=(std::max)(5000.0,(selectedDefinition.sizeMeters+stationSize)*1.25+1000.0);
+            for(DWORD i=0;i<oapiGetVesselCount();++i){
+                OBJHANDLE other=oapiGetVesselByIndex((int)i);if(!other)continue;
+                VECTOR3 otherGlobal;oapiGetGlobalPos(other,&otherGlobal);
+                const double dx=candidateGlobal.x-otherGlobal.x,dy=candidateGlobal.y-otherGlobal.y,dz=candidateGlobal.z-otherGlobal.z;
+                if(dx*dx+dy*dy+dz*dz<minimumSeparation*minimumSeparation)
+                    return oem::Result::failure("SHIP_PURCHASE_SPAWN_OCCUPIED","The planned delivery point is too close to another vessel.");
+            }
+            VESSELSTATUS2 spawn;ZeroMemory(&spawn,sizeof(spawn));
+            spawn.version=2;spawn.flag=VS_FUELRESET;spawn.rbody=stationStatus.rbody;
+            spawn.status=0;spawn.base=0;spawn.port=-1;
+            spawn.rpos.x=stationStatus.rpos.x+ux*offset;
+            spawn.rpos.y=stationStatus.rpos.y+uy*offset;
+            spawn.rpos.z=stationStatus.rpos.z+uz*offset;
+            spawn.rvel=stationStatus.rvel;spawn.arot=stationStatus.arot;spawn.vrot=stationStatus.vrot;
+            created=oapiCreateVesselEx(vesselName,quote.className.c_str(),&spawn);
+            deliveryLocation=stationName;
+        }else{
+            const oem::EconomicLocation* location=economicLocations_.find(locationContext.locationId);
+            if(!location||location->kind!=oem::ECONOMIC_LOCATION_SPACEPORT)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_LOCATION","The selected planetary shipyard is not a registered surface spaceport.");
+            char bodyName[256]={},baseName[256]={};
+            strncpy(bodyName,location->celestialBody.c_str(),sizeof(bodyName)-1);
+            strncpy(baseName,location->storageId.c_str(),sizeof(baseName)-1);
+            OBJHANDLE body=oapiGetObjectByName(bodyName);
+            if(!body||oapiGetObjectType(body)!=OBJTP_PLANET)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_BODY","Could not resolve the planetary body for this shipyard.");
+            OBJHANDLE base=oapiGetBaseByName(body,baseName);
+            if(!base)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_BASE","Could not resolve the registered planetary base.");
+            double baseLng=0.0,baseLat=0.0,baseRadius=0.0;
+            oapiGetBaseEquPos(base,&baseLng,&baseLat,&baseRadius);
+            const double bodyRadius=oapiGetSize(body);
+            if(!(bodyRadius>0.0)||!_finite(bodyRadius)||!_finite(baseLng)||
+               !_finite(baseLat)||!_finite(baseRadius)||fabs(baseLat)>1.57079632679489661923)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_COORDINATES","The planetary shipyard coordinates are invalid.");
+            static const double directions[8][2]={
+                {1.0,0.0},{0.7071067811865476,0.7071067811865476},
+                {0.0,1.0},{-0.7071067811865476,0.7071067811865476},
+                {-1.0,0.0},{-0.7071067811865476,-0.7071067811865476},
+                {0.0,-1.0},{0.7071067811865476,-0.7071067811865476}
+            };
+            const double offsets[]={500.0,1000.0,1500.0,2000.0};
+            bool positionFound=false;
+            VESSELSTATUS2 spawn;ZeroMemory(&spawn,sizeof(spawn));
+            for(unsigned int ring=0;ring<sizeof(offsets)/sizeof(offsets[0])&&!positionFound;++ring){
+                for(unsigned int direction=0;direction<8&&!positionFound;++direction){
+                    const double north=directions[direction][0]*offsets[ring];
+                    const double east=directions[direction][1]*offsets[ring];
+                    const double candidateLat=baseLat+north/bodyRadius;
+                    const double cosine=cos(baseLat);
+                    if(fabs(cosine)<1.0e-4||fabs(candidateLat)>1.57079632679489661923)continue;
+                    double candidateLng=baseLng+east/(bodyRadius*cosine);
+                    while(candidateLng>3.14159265358979323846)candidateLng-=6.28318530717958647692;
+                    while(candidateLng<-3.14159265358979323846)candidateLng+=6.28318530717958647692;
+                    VECTOR3 candidateGlobal;
+                    oapiEquToGlobal(body,candidateLng,candidateLat,baseRadius,&candidateGlobal);
+                    bool occupied=false;
+                    for(DWORD i=0;i<oapiGetVesselCount();++i){
+                        OBJHANDLE other=oapiGetVesselByIndex((int)i);if(!other)continue;
+                        VECTOR3 otherGlobal;oapiGetGlobalPos(other,&otherGlobal);
+                        const double dx=candidateGlobal.x-otherGlobal.x;
+                        const double dy=candidateGlobal.y-otherGlobal.y;
+                        const double dz=candidateGlobal.z-otherGlobal.z;
+                        const double otherSize=oapiGetSize(other)>0.0?oapiGetSize(other):50.0;
+                        const double clearance=(std::max)(150.0,
+                            (selectedDefinition.sizeMeters+otherSize)*1.5+50.0);
+                        if(dx*dx+dy*dy+dz*dz<clearance*clearance){occupied=true;break;}
+                    }
+                    if(occupied)continue;
+                    spawn.version=2;spawn.flag=VS_FUELRESET;spawn.rbody=body;
+                    spawn.status=1;spawn.surf_lng=candidateLng;spawn.surf_lat=candidateLat;
+                    spawn.surf_hdg=0.0;spawn.arot.x=10.0;
+                    positionFound=true;
+                }
+            }
+            if(!positionFound)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_OCCUPIED","No safe surface delivery position was found near the planetary shipyard.");
+            created=oapiCreateVesselEx(vesselName,quote.className.c_str(),&spawn);
+        }
+        if(!created)
+            return oem::Result::failure("SHIP_PURCHASE_CREATE","Orbiter could not instantiate the selected installed vessel class.");
+        VESSEL* purchasedVessel=oapiGetVesselInterface(created);
+        if(!purchasedVessel){
+            oapiDeleteVessel(created,0);
+            return oem::Result::failure("SHIP_PURCHASE_INTERFACE","Orbiter created the vessel but its interface is unavailable.");
+        }
+        // The stock DeltaGlider handles G as its landing-gear toggle.
+        if(deliveryKind==oem::SHIP_DELIVERY_SURFACE && selectedDefinition.surfaceGearKey=='G'){
+            const int keyDown=purchasedVessel->SendBufferedKey(OAPI_KEY_G,true);
+            purchasedVessel->SendBufferedKey(OAPI_KEY_G,false);
+            if(!keyDown)
+                oapiWriteLog((char*)"OEM Shipyard: configured landing-gear key was not consumed by the new vessel.");
+        }
+        std::vector<oem::PropellantResourceState> initialFuelBefore;
+        oem::PropellantQuote initialFuelQuote;
+        bool hasInitialFuelQuote=false;
+        const DWORD initialFuelCount=purchasedVessel->GetPropellantCount();
+        for(DWORD i=0;i<initialFuelCount;++i){
+            PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+            if(!resource){
+                oapiDeleteVessel(created,0);
+                return oem::Result::failure("SHIP_PURCHASE_FUEL_HANDLE","Orbiter returned an invalid fuel tank on the new vessel.");
+            }
+            const double mass=purchasedVessel->GetPropellantMass(resource);
+            const double capacity=purchasedVessel->GetPropellantMaxMass(resource);
+            if(!_finite(mass)||!_finite(capacity)||mass<0.0||capacity<0.0||mass>capacity){
+                oapiDeleteVessel(created,0);
+                return oem::Result::failure("SHIP_PURCHASE_FUEL_STATE","The new vessel has an invalid propellant tank state.");
+            }
+            initialFuelBefore.push_back(oem::PropellantResourceState(mass,capacity));
+        }
+        if(!initialFuelBefore.empty()){
+            oem::PropellantTotals fuelTotals;
+            result=oem::inspectPropellantResources(initialFuelBefore,fuelTotals);
+            if(!result.ok){oapiDeleteVessel(created,0);return result;}
+            const double initialFuelMass=fuelTotals.capacityKg*0.10;
+            if(initialFuelMass>1.0e-9){
+                double fuelUnitPrice=0.0;
+                result=resolvePropellantUnitPrice(locationContext,fuelUnitPrice);
+                if(!result.ok){oapiDeleteVessel(created,0);return result;}
+                result=oem::createPropellantQuote(initialFuelBefore,
+                    "QUOTE-SHIP-INITIAL-FUEL-"+purchaseId,locationContext,
+                    initialFuelMass,fuelUnitPrice,balance-quote.price,initialFuelQuote);
+                if(!result.ok){oapiDeleteVessel(created,0);return result;}
+                hasInitialFuelQuote=true;
+            }
+        }
+        oem::OwnedVesselRecord owned;
+        owned.purchaseId=purchaseId;owned.vesselId=purchaseId;owned.className=quote.className;
+        owned.acquisitionLocationId=quote.locationId;owned.acquisitionPrice=quote.price;
+        owned.acquiredAt=quote.simulationTime;
+        result=fleet_.registerPurchase(owned);
+        if(!result.ok){
+            oapiDeleteVessel(created,0);
+            return result;
+        }
+        const oem::Result fleetSaved=fleet_.save(fleetPath_);
+        if(!fleetSaved.ok){
+            fleet_.removePurchase(purchaseId);
+            oapiDeleteVessel(created,0);
+            return fleetSaved;
+        }
+        result=economyJournalStore_.chargePropellant(economyJournalPath_,
+            "ship-purchase:"+purchaseId,"company",quote.price,quote.simulationTime,ledger_);
+        if(!result.ok){
+            fleet_.removePurchase(purchaseId);
+            fleet_.save(fleetPath_);
+            if(!oapiDeleteVessel(created,0))oapiWriteLog((char*)"OEM Fleet: failed to remove vessel after purchase charge refusal; startup orphan cleanup will retry.");
+            return result;
+        }
+        if(hasInitialFuelQuote){
+            const std::string fuelOperationId="SHIP-INITIAL-FUEL-"+purchaseId;
+            oem::PropellantTransaction fuelTransaction;
+            result=oem::createPreparedPropellantTransaction(fuelOperationId,purchaseId,
+                initialFuelBefore,initialFuelQuote,fuelTransaction,currentSimulationTime_);
+            if(!result.ok){
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_PREPARE",
+                    "The ship was purchased, but its initial fuel transaction could not be prepared: "+result.message);
+            }
+            result=propellantTransactionJournal_.prepare(propellantTransactionJournalPath_,fuelTransaction);
+            if(!result.ok){
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_JOURNAL",
+                    "The ship was purchased, but its initial fuel intent could not be saved: "+result.message);
+            }
+            std::vector<oem::PropellantResourceState> immediateFuel;
+            for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_HANDLE","Initial fuel is pending recovery because a tank handle became unavailable.");}
+                immediateFuel.push_back(oem::PropellantResourceState(
+                    purchasedVessel->GetPropellantMass(resource),purchasedVessel->GetPropellantMaxMass(resource)));
+            }
+            std::vector<double> fuelRollback;
+            if(oem::classifyPropellantRecovery(fuelTransaction,immediateFuel,fuelRollback)!=oem::PROPELLANT_RECOVERY_ABORT_UNCHANGED){
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_CHANGED","Initial fuel is pending recovery because the new ship's tank state changed unexpectedly.");
+            }
+            for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                if(!resource||i>=initialFuelQuote.fillPlan.targetMassKg.size()){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_HANDLE","Initial fuel is pending recovery because the tank list changed.");
+                }
+                purchasedVessel->SetPropellantMass(resource,initialFuelQuote.fillPlan.targetMassKg[i]);
+            }
+            std::vector<oem::PropellantResourceState> filledFuel;
+            for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_VERIFY","Initial fuel is pending recovery because Orbiter could not verify the filled tanks.");}
+                filledFuel.push_back(oem::PropellantResourceState(
+                    purchasedVessel->GetPropellantMass(resource),purchasedVessel->GetPropellantMaxMass(resource)));
+            }
+            const oem::PropellantRecoveryAction fuelAction=
+                oem::classifyPropellantRecovery(fuelTransaction,filledFuel,fuelRollback);
+            if(fuelAction==oem::PROPELLANT_RECOVERY_FINALIZE_CHARGE){
+                result=economyJournalStore_.chargePropellant(economyJournalPath_,
+                    fuelOperationId,"company",initialFuelQuote.totalCostCredits,
+                    currentSimulationTime_,ledger_);
+                if(!result.ok){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_CHARGE_PENDING",
+                        "The ship and its initial fuel are physically delivered; fuel payment is pending journal recovery.");
+                }
+                result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
+                    fuelOperationId,oem::PROPELLANT_TX_COMMITTED);
+                if(!result.ok){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_COMMIT_PENDING",
+                        "The ship and fuel are paid; the fuel transaction marker will be recovered on restart.");
+                }
+            }else if(fuelAction==oem::PROPELLANT_RECOVERY_ROLLBACK_PARTIAL){
+                for(DWORD i=0;i<purchasedVessel->GetPropellantCount()&&i<fuelRollback.size();++i){
+                    PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                    if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback requires recovery.");}
+                    purchasedVessel->SetPropellantMass(resource,fuelRollback[i]);
+                }
+                std::vector<oem::PropellantResourceState> restoredFuel;
+                for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                    PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                    if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback verification requires recovery.");}
+                    restoredFuel.push_back(oem::PropellantResourceState(
+                        purchasedVessel->GetPropellantMass(resource),purchasedVessel->GetPropellantMaxMass(resource)));
+                }
+                if(oem::classifyPropellantRecovery(fuelTransaction,restoredFuel,fuelRollback)!=oem::PROPELLANT_RECOVERY_ABORT_UNCHANGED){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback could not be verified; recovery is required.");
+                }
+                result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
+                    fuelOperationId,oem::PROPELLANT_TX_ABORTED);
+                if(!result.ok)propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_WRITE",
+                    "The ship was purchased, but Orbiter did not accept the complete initial fuel load; partial fuel was rolled back.");
+            }else if(fuelAction==oem::PROPELLANT_RECOVERY_ABORT_UNCHANGED){
+                result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
+                    fuelOperationId,oem::PROPELLANT_TX_ABORTED);
+                if(!result.ok)propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_WRITE",
+                    "The ship was purchased, but Orbiter did not apply the initial fuel load.");
+            }else{
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_CONFLICT",
+                    "The ship was purchased, but its tank values conflict with the prepared fuel transaction; no automatic correction was attempted.");
+            }
+            char fuelLog[256];
+            sprintf(fuelLog,"OEM SHIP INITIAL FUEL: vessel=%s mass=%.3f kg cost=%lld cr",
+                purchaseId.c_str(),initialFuelQuote.requestedMassKg,
+                (long long)initialFuelQuote.totalCostCredits);
+            oapiWriteLog(fuelLog);
+        }
+        createdVesselName=purchaseId;
+        char log[256];sprintf(log,"OEM SHIP PURCHASE: vessel=%s class=%s price=%lld delivery=%s location=%s",
+            purchaseId.c_str(),quote.className.c_str(),(long long)quote.price,
+            deliveryKind==oem::SHIP_DELIVERY_SURFACE?"SURFACE":"ORBITAL",deliveryLocation.c_str());
+        oapiWriteLog(log);
+        return oem::Result::success();
     }
 
     bool economyReady() const { return economyReady_; }
@@ -3211,6 +3780,40 @@ private:
                 (unsigned long)economicAgents_.agents().size());
         oapiWriteLog(agentConfigSummary);
 
+        if (fleetPath_.empty()) {
+            oapiWriteLog((char*)"OEM Fleet: could not resolve player fleet registry path.");
+            return false;
+        }
+        const oem::Result fleetLoaded = fleet_.load(fleetPath_);
+        if (!fleetLoaded.ok) {
+            char error[512];
+            sprintf(error, "OEM Fleet: registry load failed (%s): %s",
+                    fleetLoaded.code.c_str(), fleetLoaded.message.c_str());
+            oapiWriteLog(error);
+            return false;
+        }
+
+        shipCatalog_.clear();
+        shipCatalogReady_ = false;
+        const std::string shipyardConfigPath = makeEconomyDataFilePath(module_, "shipyard_catalog.cfg");
+        std::map<std::string, oem::ShipDefinition> shipyardAllowlist;
+        std::string shipyardConfigError;
+        if (orbiterRoot_.empty()) {
+            oapiWriteLog((char*)"OEM Ship Catalogue: Orbiter installation root unavailable; shipyard disabled, economy remains active.");
+        } else if (!loadShipyardAllowlist(shipyardConfigPath, shipyardAllowlist, shipyardConfigError)) {
+            char error[384];
+            sprintf(error, "OEM Ship Catalogue: %s Shipyard disabled; economy remains active.", shipyardConfigError.c_str());
+            oapiWriteLog(error);
+        } else {
+            scanShipClassDirectory(orbiterRoot_, std::string(), shipCatalog_, 0, shipyardAllowlist);
+            shipCatalogReady_ = true;
+            char shipSummary[192];
+            sprintf(shipSummary, "OEM Ship Catalogue: %lu approved classes available from %lu allowlist entries.",
+                    (unsigned long)shipCatalog_.entries().size(),
+                    (unsigned long)shipyardAllowlist.size());
+            oapiWriteLog(shipSummary);
+        }
+
         std::map<std::string, oem::CargoManifest> openingManifests;
         const oem::Result recovered = economyJournalStore_.load(
             economyJournalPath_, openingCatalog, openingLedger,
@@ -3262,6 +3865,32 @@ private:
         for (std::map<std::string, oem::CargoManifest>::const_iterator it = cargoManifests_.begin();
              it != cargoManifests_.end(); ++it)
             cargoManifestLoadAttempted_.insert(it->first);
+        const std::vector<oem::OwnedVesselRecord> fleetSnapshot = fleet_.vessels();
+        bool fleetChanged = false;
+        for (std::size_t i = 0; i < fleetSnapshot.size(); ++i) {
+            const std::string chargeOperation = "propellant-charge:ship-purchase:" + fleetSnapshot[i].purchaseId;
+            if (!ledger_.hasOperation(chargeOperation)) {
+                char name[128] = {};
+                strncpy(name, fleetSnapshot[i].vesselId.c_str(), sizeof(name)-1);
+                OBJHANDLE uncharged = oapiGetVesselByName(name);
+                if (uncharged) oapiDeleteVessel(uncharged, 0);
+                fleet_.removePurchase(fleetSnapshot[i].purchaseId);
+                fleetChanged = true;
+            }
+        }
+        if (fleetChanged) {
+            const oem::Result reconciled = fleet_.save(fleetPath_);
+            if (!reconciled.ok) oapiWriteLog((char*)"OEM Fleet: could not persist rollback of uncharged purchase intents.");
+        }
+        for (DWORD i = 0; i < oapiGetVesselCount(); ++i) {
+            OBJHANDLE orphan = oapiGetVesselByIndex((int)i);
+            if (!orphan) continue;
+            char orphanName[128] = {};
+            oapiGetObjectName(orphan, orphanName, sizeof(orphanName));
+            if (strncmp(orphanName, "OEMBUY", 6) == 0 && !fleet_.isOwned(orphanName)) {
+                if (oapiDeleteVessel(orphan, 0)) oapiWriteLog((char*)"OEM Fleet: removed an uncommitted orphan ship purchase.");
+            }
+        }
         economyReady_ = true;
         economicAgentsReady_ = true;
         oapiWriteLog((char*)"OEM Economy: global journal ready; legacy test journals are ignored.");
@@ -3491,6 +4120,12 @@ private:
     OBJHANDLE lastFocus_;
     NOTEHANDLE completionNote_;
     oem::SimulationSeconds notificationUntil_;
+    oem::PlayerFleetRegistry fleet_;
+    std::string fleetPath_;
+    oem::ShipCatalog shipCatalog_;
+    bool shipCatalogReady_;
+    std::string orbiterRoot_;
+    unsigned long shipPurchaseSequence_;
 };
 
 class OEMFlightLogMFD : public MFD {
@@ -3912,6 +4547,186 @@ private:
     std::string vesselId_;
     std::string status_;
     int pendingAction_;
+};
+
+class OEMShipPurchaseMFD : public MFD {
+public:
+    OEMShipPurchaseMFD(DWORD w,DWORD h,VESSEL*vessel)
+        :MFD(w,h,vessel),vesselId_(vessel&&vessel->GetName()?vessel->GetName():""),
+         selected_(0),pending_(false),status_("Select a class, press B to prepare and Y to confirm."){}
+    void Update(HDC hDC) override {
+        Title(hDC,"OEM SHIPYARD");
+        SelectDefaultFont(hDC,0);
+        int y=(int)ch+3;
+        if(!g_bridge){DrawLine(hDC,y,"OEM bridge unavailable.");return;}
+        oem::PropellantPriceContext context;std::string location;
+        std::vector<const oem::ShipDefinition*> ships;
+        const bool atShipyard=eligibleShips(ships,context,location);
+        if(!atShipyard){
+            DrawLine(hDC,y,"LAND AT A REGISTERED SPACEPORT");
+            DrawLine(hDC,y,"OR DOCK TO A REGISTERED ORBITAL STATION");
+            DrawLine(hDC,y,status_.c_str());return;
+        }
+        if(ships.empty()){
+            DrawLine(hDC,y,"NO SHIPS APPROVED FOR THIS DELIVERY TYPE");
+            DrawLine(hDC,y,"Check orbital/surface flags in shipyard_catalog.cfg");
+            DrawLine(hDC,y,status_.c_str());return;
+        }
+        if(selected_>=ships.size())selected_=ships.size()-1;
+        char line[256];
+        sprintf(line,"AVAILABLE CLASSES: %lu",(unsigned long)ships.size());DrawLine(hDC,y,line);
+        const std::size_t first=selected_>1?selected_-1:0;
+        const std::size_t last=(std::min)(first+4,ships.size());
+        for(std::size_t i=first;i<last;++i){
+            const oem::ShipDefinition& item=*ships[i];
+            sprintf(line,"%c %s",i==selected_?'>':' ',item.displayName.c_str());DrawLine(hDC,y,line);
+            if(i==selected_){
+                sprintf(line,"  CLASS: %.42s",item.className.c_str());DrawLine(hDC,y,line);
+                sprintf(line,"  PRICE: %lld CR",(long long)item.price);DrawLine(hDC,y,line);
+                DrawLine(hDC,y,context.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION
+                    ?"  DELIVERY: ORBITAL STATION":"  DELIVERY: PLANETARY SURFACE");
+            }
+        }
+        sprintf(line,"SHIPYARD: %.36s",location.c_str());DrawLine(hDC,y,line);
+        oem::Credits balance=0;
+        if(g_bridge->companyBalance(balance)){sprintf(line,"COMPANY: %lld CR",(long long)balance);DrawLine(hDC,y,line);}
+        DrawLine(hDC,y,"UP/DOWN: SELECT   B: PREPARE   Y: BUY");
+        DrawLine(hDC,y,"X: CANCEL");
+        DrawLine(hDC,y,status_.c_str());
+    }
+    bool ConsumeKeyBuffered(DWORD key) override {
+        if(!g_bridge)return false;
+        oem::PropellantPriceContext context;std::string location;
+        std::vector<const oem::ShipDefinition*> ships;
+        const bool atShipyard=eligibleShips(ships,context,location);
+        if(key==OAPI_KEY_UP||key=='U'){
+            if(atShipyard&&!ships.empty()&&selected_>0)--selected_;
+            pending_=false;return true;
+        }
+        if(key==OAPI_KEY_DOWN||key=='D'){
+            if(atShipyard&&selected_+1<ships.size())++selected_;
+            pending_=false;return true;
+        }
+        if(key==OAPI_KEY_B){
+            if(!atShipyard){status_="Land at a registered spaceport or dock to a registered orbital station.";return true;}
+            if(ships.empty()){status_="No approved ship classes support this delivery location.";return true;}
+            if(selected_>=ships.size())selected_=ships.size()-1;
+            pending_=true;status_="Purchase prepared. Press Y to create and pay, or X to cancel.";return true;
+        }
+        if(key==OAPI_KEY_X){pending_=false;status_="Purchase cancelled.";return true;}
+        if(key==OAPI_KEY_Y){
+            if(!pending_){status_="Press B first to prepare the selected purchase.";return true;}
+            pending_=false;
+            if(!atShipyard||selected_>=ships.size()){status_="Shipyard location or catalogue changed; prepare again.";return true;}
+            std::string created;
+            const oem::Result result=g_bridge->performShipPurchase(vesselId_,ships[selected_]->className,created);
+            status_=result.ok?("Purchased "+created+". Open OEM Player Fleet (V) to inspect it."):result.code+": "+result.message;
+            return true;
+        }
+        return false;
+    }
+    bool ConsumeButton(int bt,int event) override {
+        if(!(event&PANEL_MOUSE_LBDOWN))return false;
+        if(bt==0)return ConsumeKeyBuffered(OAPI_KEY_UP);
+        if(bt==1)return ConsumeKeyBuffered(OAPI_KEY_DOWN);
+        if(bt==2)return ConsumeKeyBuffered(OAPI_KEY_B);
+        if(bt==3)return ConsumeKeyBuffered(OAPI_KEY_Y);
+        return false;
+    }
+    char* ButtonLabel(int bt) override {
+        static char* labels[4]={(char*)"UP",(char*)"DOWN",(char*)"PREPARE",(char*)"CONFIRM"};
+        return bt>=0&&bt<4?labels[bt]:0;
+    }
+    int ButtonMenu(const MFDBUTTONMENU**menu)const override {
+        static const MFDBUTTONMENU items[4]={{"Previous ship class",0,'U'},{"Next ship class",0,'D'},
+            {"Prepare selected purchase",0,'B'},{"Confirm purchase",0,'Y'}};
+        if(menu)*menu=items;return 4;
+    }
+    static int MsgProc(UINT msg,UINT mfd,WPARAM wparam,LPARAM lparam){
+        if(msg==OAPI_MSG_MFD_OPENEDEX&&g_bridge){MFDMODEOPENSPEC*spec=(MFDMODEOPENSPEC*)wparam;return (int)(new OEMShipPurchaseMFD(spec->w,spec->h,(VESSEL*)lparam));}
+        return 0;
+    }
+private:
+    bool eligibleShips(std::vector<const oem::ShipDefinition*>& ships,
+        oem::PropellantPriceContext& context,std::string& location) const {
+        ships.clear();
+        if(!g_bridge||!g_bridge->resolvePropellantContext(vesselId_,context,location).ok)return false;
+        const std::vector<oem::ShipDefinition>& all=g_bridge->shipCatalog().entries();
+        for(std::size_t i=0;i<all.size();++i){
+            const bool compatible=context.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION
+                ?all[i].orbitalDelivery:all[i].surfaceDelivery;
+            if(compatible)ships.push_back(&all[i]);
+        }
+        return true;
+    }
+    void DrawLine(HDC hDC,int&y,const char*text){TextOutA(hDC,4,y,text,(int)strlen(text));y+=(int)ch;}
+    std::string vesselId_;
+    std::size_t selected_;
+    bool pending_;
+    std::string status_;
+};
+
+// Persistent purchase records are separate from Orbiter's transient vessel handles.
+class OEMFleetMFD : public MFD {
+public:
+    OEMFleetMFD(DWORD w,DWORD h,VESSEL*vessel):MFD(w,h,vessel),page_(0){}
+    void Update(HDC hDC) override {
+        Title(hDC,"OEM PLAYER FLEET");
+        SelectDefaultFont(hDC,0);
+        int y=(int)ch+3;
+        if(!g_bridge){DrawLine(hDC,y,"OEM bridge unavailable.");return;}
+        const std::vector<oem::OwnedVesselRecord>& ships=g_bridge->playerFleet().vessels();
+        char line[256];
+        sprintf(line,"PURCHASED VESSELS: %lu",(unsigned long)ships.size());DrawLine(hDC,y,line);
+        const std::size_t pageSize=4;
+        const std::size_t pages=ships.empty()?1:(ships.size()+pageSize-1)/pageSize;
+        if(page_>=pages)page_=pages-1;
+        sprintf(line,"PAGE %lu / %lu",(unsigned long)(page_+1),(unsigned long)pages);DrawLine(hDC,y,line);
+        if(ships.empty()){DrawLine(hDC,y,"No OEM-purchased vessels recorded.");}
+        else {
+            const std::size_t first=page_*pageSize;
+            const std::size_t last=(std::min)(first+pageSize,ships.size());
+            for(std::size_t i=first;i<last;++i){
+                const oem::OwnedVesselRecord&r=ships[i];
+                char name[128];strncpy(name,r.vesselId.c_str(),sizeof(name)-1);name[sizeof(name)-1]=0;
+                const bool present=oapiGetVesselByName(name)!=0;
+                sprintf(line,"%-20.20s %s",r.vesselId.c_str(),present?"PRESENT":"MISSING");DrawLine(hDC,y,line);
+                sprintf(line,"  CLASS: %.34s",r.className.c_str());DrawLine(hDC,y,line);
+                sprintf(line,"  PAID: %lld CR  AT: %.22s",(long long)r.acquisitionPrice,r.acquisitionLocationId.c_str());DrawLine(hDC,y,line);
+            }
+        }
+        DrawLine(hDC,y,"UP/DOWN: change page");
+        DrawLine(hDC,y,"Missing entries are retained; ownership is not reassigned.");
+    }
+    bool ConsumeKeyBuffered(DWORD key) override {
+        if(!g_bridge)return false;
+        const std::size_t count=g_bridge->playerFleet().vessels().size();
+        const std::size_t pages=count==0?1:(count+3)/4;
+        if(key==OAPI_KEY_UP||key=='U'){if(page_>0)--page_;return true;}
+        if(key==OAPI_KEY_DOWN||key=='D'){if(page_+1<pages)++page_;return true;}
+        return false;
+    }
+    bool ConsumeButton(int bt,int event) override {
+        if(!(event&PANEL_MOUSE_LBDOWN))return false;
+        if(bt==0)return ConsumeKeyBuffered(OAPI_KEY_UP);
+        if(bt==1)return ConsumeKeyBuffered(OAPI_KEY_DOWN);
+        return false;
+    }
+    char* ButtonLabel(int bt) override {
+        static char* labels[2]={(char*)"UP",(char*)"DOWN"};
+        return bt>=0&&bt<2?labels[bt]:0;
+    }
+    int ButtonMenu(const MFDBUTTONMENU**menu)const override {
+        static const MFDBUTTONMENU items[2]={{"Previous fleet page",0,'U'},{"Next fleet page",0,'D'}};
+        if(menu)*menu=items;return 2;
+    }
+    static int MsgProc(UINT msg,UINT mfd,WPARAM wparam,LPARAM lparam){
+        if(msg==OAPI_MSG_MFD_OPENEDEX&&g_bridge){MFDMODEOPENSPEC*spec=(MFDMODEOPENSPEC*)wparam;return (int)(new OEMFleetMFD(spec->w,spec->h,(VESSEL*)lparam));}
+        return 0;
+    }
+private:
+    void DrawLine(HDC hDC,int&y,const char*text){TextOutA(hDC,4,y,text,(int)strlen(text));y+=(int)ch;}
+    std::size_t page_;
 };
 
 // Market operations are committed through EconomyJournalStore; the MFD never changes Orbiter physical cargo.
@@ -4539,6 +5354,16 @@ DLLCLBK void InitModule(HINSTANCE hDLL) {
     spec.key = OAPI_KEY_U;
     spec.msgproc = OEMPropellantRefuelMFD::MsgProc;
     g_propellantRefuelMode = oapiRegisterMFDMode(spec);
+
+    spec.name = "OEM Player Fleet";
+    spec.key = OAPI_KEY_V;
+    spec.msgproc = OEMFleetMFD::MsgProc;
+    g_fleetMode = oapiRegisterMFDMode(spec);
+
+    spec.name = "OEM Shipyard";
+    spec.key = OAPI_KEY_B;
+    spec.msgproc = OEMShipPurchaseMFD::MsgProc;
+    g_shipPurchaseMode = oapiRegisterMFDMode(spec);
 }
 
 DLLCLBK void ExitModule(HINSTANCE hDLL) {
@@ -4549,6 +5374,8 @@ DLLCLBK void ExitModule(HINSTANCE hDLL) {
     if (g_economicAdminMode >= 0) oapiUnregisterMFDMode(g_economicAdminMode);
     if (g_propellantMonitorMode >= 0) oapiUnregisterMFDMode(g_propellantMonitorMode);
     if (g_propellantRefuelMode >= 0) oapiUnregisterMFDMode(g_propellantRefuelMode);
+    if (g_fleetMode >= 0) oapiUnregisterMFDMode(g_fleetMode);
+    if (g_shipPurchaseMode >= 0) oapiUnregisterMFDMode(g_shipPurchaseMode);
     g_flightLogMode = -1;
     g_cargoManifestMode = -1;
     g_marketMode = -1;
@@ -4556,6 +5383,8 @@ DLLCLBK void ExitModule(HINSTANCE hDLL) {
     g_economicAdminMode = -1;
     g_propellantMonitorMode = -1;
     g_propellantRefuelMode = -1;
+    g_fleetMode = -1;
+    g_shipPurchaseMode = -1;
     g_bridge = 0;
     // Orbiter owns and destroys registered oapi::Module instances.
 }

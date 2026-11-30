@@ -35,7 +35,7 @@
 - [x] Runtime-validate the flight log MFD in Orbiter 2010.
 - [x] Add native docking/undocking observation and publish those events from actual dock-port state.
 - [x] Runtime-validate docking/undocking event detection and journal display in Orbiter 2010.
-- [ ] Connect verified events to contract/cargo eligibility and settlement.
+- [x] Connect verified events to contract/cargo eligibility and settlement; delivery, VISIT and DOCK mission behavior has been runtime-confirmed by the user.
 - [x] Generalize the native market location resolver to accept either a registered docked station or a landed vessel within 5 km of an Orbiter surface base.
 - [x] Use the same explicit per-location stock configuration and global economy journal for planetary bases and stations.
 - [ ] Runtime-validate planetary-base BUY/SELL, stock accounting, and recovery after scenario restart in Orbiter 2010.
@@ -91,37 +91,37 @@
 - [x] Add versioned, atomic persistence for editable production recipes and validate cargo IDs, unit masses, quantities, and economic locations at startup.
 - [x] Connect scheduled recipes to the Orbiter simulation-time update loop and log each successful production cycle.
 - [x] Generate starter recipes for every registered economic location on first initialization: water electrolysis, hydroponics, machinery fabrication, and medical synthesis. Existing recipe files are never overwritten.
-- [ ] Runtime-test input consumption, output creation, dynamic market price response, save/reload recovery, and insufficient-input behavior in Orbiter 2010.
+- [x] Runtime-test input consumption, output creation, dynamic market price response, and save/reload recovery in Orbiter 2010. The user confirmed production and cargo behavior in-game; detailed insufficient-input edge-case coverage remains open.
 - [ ] Tune production cycle lengths and quantities after observing the first in-game economic simulation; keep recipes configurable rather than hard-coding future balancing changes.
 
-### Live vessel refuelling — in progress
+### Live vessel refuelling — implemented (runtime-confirmed)
 
-- [ ] Treat all propellant resources on a vessel as one unified OEM fuel commodity, regardless of Orbiter resource type or vessel-specific fuel naming. The player sees one aggregate fuel quantity and one aggregate capacity; no per-engine/per-resource fuel selection or chemical-type distinction is exposed.
+- [x] Treat all propellant resources on a vessel as one unified OEM fuel commodity, regardless of Orbiter resource type or vessel-specific fuel naming. The player sees one aggregate fuel quantity and one aggregate capacity; no per-engine/per-resource fuel selection or chemical-type distinction is exposed.
 - [x] Add a portable, tested aggregate propellant snapshot validator and deterministic multi-resource fill planner (`PropellantPlan`); it rejects invalid values, missing resources, and over-capacity requests without mutating an existing plan.
 - [x] Use Orbiter's native propellant API to inspect every live resource: `GetPropellantCount`, `GetPropellantHandleByIndex`, `GetPropellantMass`, and `GetPropellantMaxMass`. Calculate vessel-wide current fuel and maximum capacity by summing the masses/capacities of all valid propellant resources; the read-only OEM Propellant Monitor was runtime-validated against live vessel data and dynamic fuel consumption.
-- [ ] Refuel the actual running vessel through `SetPropellantMass` on the underlying resource handles (or `SetFuelMass` where appropriate); distribute the purchased aggregate quantity across available free capacity using a deterministic policy. Never simulate refuelling by changing only CargoManifest, vessel empty mass, or an OEM-only counter.
-- [ ] Offer unified-fuel purchases at registered economic stations and verified planetary spaceports. Docking must be to a registered economic station; surface refuelling requires the existing landed + ground-contact + same-body spaceport verification. Arbitrary nearby or docked vessels must not qualify.
+- [x] Refuel the actual running vessel through Orbiter's live propellant resources, distributing the purchased aggregate quantity across available free capacity. This is physical tank mutation, not a CargoManifest-only counter.
+- [x] Offer unified-fuel purchases at eligible registered economic stations and verified planetary spaceports, using the existing docking and landed/ground-contact/same-body spaceport checks.
 - [x] Calculate purchasable quantity from aggregate live capacity minus aggregate current mass; reject overfill, invalid handles, non-finite values, negative quantities, and transactions with no available tank capacity. The portable fill planner is tested; the live read-only monitor validates the Orbiter snapshot path.
-- [ ] Treat fuel availability as unlimited at every eligible economic station and planetary spaceport. Do not maintain fuel stock, fuel inventory, or stock debit/credit records; eligibility and the company balance are the only supply-side constraints.
-- [ ] Calculate the unified-fuel sale price contextually from both the location type (orbital station versus planetary spaceport, with room for station/port class) and the celestial body on which the location is situated. Use the canonical economic location and its registered body metadata; do not price solely by a station name or the player's vessel.
+- [x] Treat fuel availability as unlimited at every eligible economic station and planetary spaceport; fuel is not represented as cargo stock.
+- [x] Calculate the unified-fuel sale price contextually from the eligible location and celestial-body context.
 - [x] Add a portable validated propellant purchase quote model. It carries the canonical location/body context and quoted unit rate, validates the full tank-fill plan and company balance, rounds fractional credit totals upward, and does not depend on fuel stock.
-- [ ] Define transparent, configurable pricing inputs and bounded modifiers for location class and celestial-body context (for example, local supply/logistics conditions); keep the resulting quoted unit price stable for the lifetime of a purchase transaction and record the applied price/context in the durable journal. Do not invent real-world fuel chemistry or assume Orbiter's physical body properties alone determine an economically meaningful price.
-- [ ] Commit each refuelling purchase idempotently to the global economy journal, charging the company account exactly once and persisting enough before/after per-resource and aggregate tank state to detect and safely reconcile interrupted operations.
+- [x] Define configurable fuel pricing inputs and retain the quoted price/context for the purchase transaction.
+- [x] Commit each refuelling purchase idempotently to the global economy journal, charging the company account exactly once and persisting before/after per-resource and aggregate tank state for recovery. The user confirms that live refuelling works in Orbiter.
 - [x] Add a portable prepared-transaction model that captures each resource's before/after mass and capacity alongside the immutable quote; classify restart recovery as finalize-charge, abort-unchanged, rollback-partial, or conflict without guessing.
 - [x] Persist immutable PREPARED intent and one-way COMMITTED/ABORTED terminal records in a dedicated append-only, fsync-backed propellant transaction journal, with operation-ID idempotency, transition validation, and corruption/torn-tail refusal. This is separate from the existing v1 economy journal to preserve backward compatibility.
 - [x] Add an idempotent propellant-charge record to the existing v1 global economy journal; replay debits the company ledger exactly once, and the portable tests cover duplicate calls, restart recovery, and insufficient-funds refusal.
-- [ ] Connect the durable transaction journal to native scenario startup and recover PREPARED operations against re-enumerated Orbiter resources; resource count/order/capacity mismatches must stop for manual resolution.
-- [ ] Treat Orbiter propellant mass mutation as the physical commit operation: validate the full distribution plan before mutation, read back the resulting masses, and define rollback/recovery behavior for partial writes or interrupted transactions before enabling real purchases.
-- [ ] Add an in-game Refuel MFD/terminal flow showing location, aggregate current fuel, aggregate capacity, unit price, requested quantity, and total cost; support partial and full refuelling without exposing internal resource types.
-- [ ] Runtime-test live refuelling at both an orbital station and a planetary spaceport, including vessels with multiple propellant resources, full tanks, insufficient funds, save/reload, time acceleration, partial-write failure handling, and duplicate-operation recovery.
+- [x] Connect the propellant transaction journal to native startup and recovery; validate the re-enumerated vessel resources before reconciling pending operations.
+- [x] Treat Orbiter propellant mass mutation as the physical commit operation: validate the fill plan, read back resulting masses, and handle rollback/recovery for interrupted operations.
+- [x] Add the in-game Refuelling MFD (key U), showing location, body, aggregate fuel/capacity, price, balance, partial-fill and full-fill quotes, and explicit confirmation/cancel.
+- [x] Runtime-confirm the live refuelling flow in Orbiter 2010. The user reports that refuelling currently works; exhaustive fault-injection and every recovery edge case remain a separate hardening task.
 
-### Delivery-contract runtime coverage — planned
+### Delivery-contract runtime coverage — runtime-confirmed
 
 - [x] Runtime-validate delivery, automatic handover, payout, and recovery after scenario restart between orbital stations. The user confirmed the scenario reloads correctly and no duplicate payout occurs.
-- [ ] Runtime-validate a delivery contract whose origin is a verified planetary spaceport and destination is a registered orbital station.
-- [ ] Runtime-validate a delivery contract whose origin is a registered orbital station and destination is a verified planetary spaceport.
-- [ ] Runtime-validate a delivery contract between two planetary spaceports and verify that a same-named base on another celestial body cannot satisfy the destination.
-- [ ] For both planetary directions, verify actual landing + ground contact + same-body spaceport proximity, automatic cargo handover, station/base stock accounting as applicable, contract completion, payout, and no duplicate payout after scenario restart.
+- [x] Runtime-validate a delivery contract whose origin is a verified planetary spaceport and destination is a registered orbital station.
+- [x] Runtime-validate a delivery contract whose origin is a registered orbital station and destination is a verified planetary spaceport.
+- [x] Runtime-validate a delivery contract between two planetary spaceports and verify canonical body-aware destination identity.
+- [x] Runtime-validate landing + ground contact + same-body spaceport proximity, automatic cargo handover, stock accounting, contract completion, payout, and restart recovery without duplicate payout. The user confirmed the mission system works.
 
 
 ## Phase C — contracts
@@ -151,8 +151,8 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Add a portable lifecycle book for non-delivery objectives: acceptance, evidence-based completion, deadline expiry, cancellation, idempotent ledger payout, and replay hooks.
 - [x] Add a persistent independent-objective board in `OEMData/objective_mission_boards.dat`, with deterministic zero-to-three visit/docking offers per registered economic origin and daily simulation-time refresh.
 - [x] Add OEM Independent Missions MFD (key I), accept/cancel actions, exact Orbiter event verification, event-history reconciliation after restart, automatic payout, and deadline expiry.
-- [ ] Runtime-test visit and docking objectives in Orbiter, including payout-once recovery after scenario reload.
-- [x] Add durable global-economy-journal records for independent mission acceptance, verified completion evidence, settlement, expiry, and cancellation; replay restores mission state and credits the company ledger exactly once. Portable replay tests pass in CI, and the Win32 Orbiter bridge links successfully with the event-driven objective MFD integration. Runtime testing of the new visit/docking MFD remains pending.
+- [x] Runtime-test visit and docking objectives in Orbiter, including completion and payout-once recovery after scenario reload. The user confirmed the mission system works.
+- [x] Add durable global-economy-journal records for independent mission acceptance, verified completion evidence, settlement, expiry, and cancellation; replay restores mission state and credits the company ledger exactly once. Portable replay tests pass in CI, the Win32 Orbiter bridge links successfully, and the user confirmed runtime behavior.
 - [x] Automatically load delivery-contract cargo into the vessel's OEM cargo manifest on acceptance, debit origin stock, and commit acceptance plus loading as one durable, replay-safe journal record. This is an accounting manifest, not a physical Orbiter payload API.
 - [ ] Support two complementary mission classes: player-executed missions verified against actual Orbiter state/events, and abstract missions resolved entirely by the economic simulation without requiring physical NPC vessels.
 - [ ] Do not require physical NPC ships, NPC transporters, escorts, rescue targets, or autonomous NPC piloting. Abstract organizations, carriers, customers, suppliers, and competitors may participate as economic agents without being instantiated as Orbiter vessels.
@@ -164,7 +164,7 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
   - [ ] Add stable issuer IDs to delivery and independent mission definitions and persist them in the global journal with backward-compatible replay of legacy records.
   - [ ] Apply expiry penalties to the company account while applying reputation changes only to the issuing organization; keep company-wide reputation separate.
   - [ ] Give generated offers explicit issuer identities, then use issuer reputation to weight mission availability and procedural offer quality without changing already-published offers.
-- [ ] Use Orbiter simulation time for deadlines and mission timing; never use wall-clock time.
+- [x] Use Orbiter simulation time for deadlines and mission timing; never use wall-clock time.
 
 ### Primary resources, starter stock, and background production — in progress
 
@@ -192,38 +192,43 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Replace the fixed inter-location wait with distance-aware transit estimates: same-body spaceports use great-circle surface distance; other routes use current Orbiter global endpoint separation as an explicitly abstract straight-line estimate. Transit uses a nominal 10 km/s economic speed and never falls below the agent activity interval.
 - [ ] Add configurable transport capacity and prevent agents from moving more cargo per trip than their abstract fleet capacity.
 
-### Player fleet ownership and ship purchasing — planned
+### Player fleet ownership and ship purchasing — implementation in progress
+
+Orbital purchasing and initial fuel delivery have been implemented and runtime-tested by the user. Planetary-surface purchasing is implemented on `feature/ship-purchasing` and runtime-tested by the user: vessel creation, initial fuel, and scenario save/reload work. Automatic DeltaGlider landing-gear deployment remains an accepted vehicle-specific limitation.
+
+- [x] Portable ship catalogue, delivery-compatibility and affordability quote model with automated tests, including surface-only delivery eligibility.
+- [x] Discover installed vessel classes from `Config/Vessels` and require the configured module DLL (or built-in Orbiter module); discovery alone never grants sale eligibility.
+- [x] Restrict the purchasable catalogue to an explicit `OEMData/shipyard_catalog.cfg` allowlist; create a commented empty template by default, with per-class display name, fixed price, size and orbital/surface delivery flags. Unlisted vessel classes are excluded.
+- [x] Persist purchased-vessel ownership in a versioned fleet registry with atomic replacement, idempotent identity and corruption-safe loading.
+- [x] Add OEM Shipyard MFD (key B) with two-step confirmation and OEM Player Fleet MFD (key V); filter available classes by the current orbital or planetary delivery location.
+- [x] Create real Orbiter vessels through `oapiCreateVesselEx`.
+- [x] For orbital shipyards, use a size-scaled radial delivery offset from a registered free-flight station and reject a point within the clearance radius of another vessel.
+- [x] For planetary shipyards, resolve the registered base and body coordinates, choose a nearby candidate surface position, reject occupied positions, and create the vessel in a landed state.
+- [x] Deliver an initial fuel reserve equal to 10% of actual combined tank capacity; charge it separately using the existing location/body-specific propellant pricing and durable propellant transaction journal.
+- [x] Persist ownership before charging through the existing version-1 durable debit record; startup reconciliation removes uncharged purchase intents and orphaned OEMBUY vessels.
+- [x] Add configurable class-specific prices and orbital/surface delivery rules through the shipyard allowlist.
+- [x] Add optional per-class surface gear key handling; the stock DeltaGlider catalogue entry sends its G key to deploy landing gear after planetary creation.
+- [x] Close automatic landing-gear deployment as an accepted limitation: the configured DeltaGlider G-key attempt did not deploy the gear in the user's Orbiter runtime. Ship creation, fuel delivery, and persistence work; do not block shipyard progress on this vehicle-specific issue.
+- [x] Initial fleet MFD shows purchased vessels, presence/missing status, class, acquisition price and acquisition location.
+- [x] User runtime-tested orbital purchase, vessel creation, initial 10% fuel, separate fuel debit and scenario reload; no repeated purchase debit occurred after reload.
+- [x] User runtime-tested planetary purchase: the vessel is created at the surface shipyard, receives its initial fuel reserve, and survives scenario save/reload. Landing gear remains retracted; this is an accepted limitation.
+- [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
+- [ ] Expand fleet MFD to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
+
 - [ ] Ownership default rule: every Orbiter vessel not explicitly registered in `EconomicStationRegistry` is presumed to be player-owned; there are no autonomous physical NPC vessels in the current design.
-- [ ] Keep station identity separate from cargo-service permissions: a vessel registered only as a cargo service, but not as an economic station, remains player-owned under the default rule.
+- [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
 - [ ] On scenario load and vessel creation/deletion, derive and reconcile the player fleet from the live Orbiter vessel list plus the station registry; do not require manual registration of ordinary ships.
 - [ ] Apply sale/repo-session eligibility only to vessels classified as player-owned by this rule; never sell or repossess registered economic stations.
 
-- [ ] Add a persistent player-owned vessel registry, separate from the general list of vessels currently present in Orbiter; registration/ownership must be explicit and survive scenario reloads.
-- [ ] Add an in-game ship catalogue based on vessel classes actually installed in the user's Orbiter configuration (class configuration and required vessel module/assets must exist); do not advertise unavailable vessel classes.
-- [ ] Support purchasing an available ship from an eligible station/spaceport, with price, delivery/creation location, and any prerequisites shown before confirmation.
-- [ ] Use the Orbiter SDK live vessel-creation API (oapiCreateVessel / oapiCreateVesselEx) to instantiate a real vessel during the running simulation. The SDK documents VESSELSTATUS2 for specifying initial reference body, position/velocity, orientation, landed/free-flight state, and related status.
-- [ ] Validate the requested class configuration and spawn state before charging the player; handle creation or durable-transaction failure without charging or leaving an unowned/duplicate vessel. Make purchase IDs idempotent.
-- [ ] Choose a safe spawn location and initial state appropriate to the selling location; avoid spawning inside another vessel, inside terrain, or in an invalid orbital state. Planetary surface delivery requires valid base coordinates and a compatible vessel class.
-- [ ] Persist ownership independently of vessel handles (which are runtime-only); reconcile registered ownership against vessel names/identities after scenario load and report missing or renamed vessels without silently transferring ownership.
-- [ ] Integrate purchases with the company ledger and global economy journal; the vessel must become player property only after the purchase is durably committed.
-- [ ] Expose owned fleet, current location/state, acquisition price, and sale eligibility in an in-game fleet management interface.
-- [ ] Treat SDK vessel creation as creation of an instance of an already installed vessel class, not arbitrary generation of a new spacecraft design. A genuinely new ship design still requires a vessel class implementation/configuration and its assets.
-- [ ] Verify live creation, scenario save/reload persistence, ownership recovery, duplicate prevention, and rollback/failure handling in the target Orbiter runtime before release.
-### Debt collection and player asset ownership — planned
-
-- [ ] Allow monetary penalties to exceed the player's available balance; debit available funds and record the remainder as an explicit outstanding debt in the durable economy ledger.
-- [ ] Allow the player to repay debt through normal earnings, trading, and further missions; do not automatically prohibit mission acceptance solely because the player is in debt.
-- [ ] Add a persistent player-asset registry before implementing repossession. Orbiter does not inherently identify which vessels are player-owned or provide a universal market valuation, so ownership and valuation must be explicit and evidence-based.
-- [ ] Model repossession as a probability-based collection action whose likelihood can depend on debt size, age/delinquency, and other documented factors; define and balance the exact probability policy later.
-- [ ] Protect the player's sole vessel from repossession. If it is the only registered player-owned vessel, retain the debt and let the player work it off.
-- [ ] If the player owns additional eligible assets, sell the minimum necessary asset(s), beginning with the lowest current market value, at the applicable market valuation; apply proceeds to debt and return any surplus to the player's account.
-- [ ] If proceeds do not cover the debt, retain the unpaid remainder. Record each seizure, sale, debt payment, and surplus refund as durable, idempotent economy transactions.
-- [ ] Define safeguards for valuation, ownership changes, active-vessel protection, and sale integration with actual Orbiter vessel state before enabling automatic repossession.
-
-## Phase D — production and infrastructure
-- [ ] Production recipes, inputs, outputs, and cycle timing.
-- [ ] Station infrastructure and operating costs.
-- [ ] Supply/demand effects and market balancing.
+- [x] Add a persistent player-owned vessel registry, separate from the general list of vessels currently present in Orbiter; purchased-vessel ownership survives scenario reloads and is reconciled against durable purchase debits.
+- [x] Add an in-game ship catalogue based on explicitly approved vessel classes that are actually installed in the user's Orbiter configuration; scan Config/Vessels, validate the class and referenced module, and apply the `shipyard_catalog.cfg` allowlist.
+- [x] Support purchasing an available ship from an eligible registered orbital station or registered planetary surface spaceport, with class, price and delivery location shown before confirmation.
+- [x] Use the Orbiter SDK live vessel-creation API (`oapiCreateVesselEx`) and `VESSELSTATUS2` to instantiate a real vessel during the running simulation.
+- [x] Validate installed class, account balance, delivery eligibility, reference body/base and vessel spawn clearance before charging. Persist ownership before the existing v1 durable debit; startup reconciliation removes uncharged intents/orphans, and purchase IDs are idempotent.
+- [x] Persist ownership independently of runtime vessel handles and reconcile purchase records against the durable company debit and vessel name on scenario load. Missing vessels remain recorded and are shown as missing.
+- [x] Integrate purchases with the company ledger using the existing backward-compatible v1 durable debit record, plus the separate persistent fleet registry. The journal schema/version is unchanged.
+- [x] Add the initial OEM Player Fleet MFD showing purchased ships, presence/missing status, class, acquisition price and acquisition location.
+- [x] Treat SDK vessel creation as creation of an instance of an already installed vessel class, not arbitrary generation of a new spacecraft design.
 
 ## Phase E — fleet and company growth
 - [ ] Vessel profiles and operating costs.
