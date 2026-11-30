@@ -4547,11 +4547,17 @@ public:
         SelectDefaultFont(hDC,0);
         int y=(int)ch+3;
         if(!g_bridge){DrawLine(hDC,y,"OEM bridge unavailable.");return;}
-        const std::vector<oem::ShipDefinition>& ships=g_bridge->shipCatalog().entries();
+        oem::PropellantPriceContext context;std::string location;
+        std::vector<const oem::ShipDefinition*> ships;
+        const bool atShipyard=eligibleShips(ships,context,location);
+        if(!atShipyard){
+            DrawLine(hDC,y,"LAND AT A REGISTERED SPACEPORT");
+            DrawLine(hDC,y,"OR DOCK TO A REGISTERED ORBITAL STATION");
+            DrawLine(hDC,y,status_.c_str());return;
+        }
         if(ships.empty()){
-            DrawLine(hDC,y,"NO APPROVED SHIPS IN THE CATALOGUE");
-            DrawLine(hDC,y,"Edit OEMData/shipyard_catalog.cfg");
-            DrawLine(hDC,y,"Only listed, installed classes are shown.");
+            DrawLine(hDC,y,"NO SHIPS APPROVED FOR THIS DELIVERY TYPE");
+            DrawLine(hDC,y,"Check orbital/surface flags in shipyard_catalog.cfg");
             DrawLine(hDC,y,status_.c_str());return;
         }
         if(selected_>=ships.size())selected_=ships.size()-1;
@@ -4560,19 +4566,16 @@ public:
         const std::size_t first=selected_>1?selected_-1:0;
         const std::size_t last=(std::min)(first+4,ships.size());
         for(std::size_t i=first;i<last;++i){
-            const oem::ShipDefinition& item=ships[i];
+            const oem::ShipDefinition& item=*ships[i];
             sprintf(line,"%c %s",i==selected_?'>':' ',item.displayName.c_str());DrawLine(hDC,y,line);
             if(i==selected_){
                 sprintf(line,"  CLASS: %.42s",item.className.c_str());DrawLine(hDC,y,line);
                 sprintf(line,"  PRICE: %lld CR",(long long)item.price);DrawLine(hDC,y,line);
-                DrawLine(hDC,y,"  DELIVERY: ORBITAL STATION");
+                DrawLine(hDC,y,context.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION
+                    ?"  DELIVERY: ORBITAL STATION":"  DELIVERY: PLANETARY SURFACE");
             }
         }
-        oem::PropellantPriceContext context;std::string location;
-        const oem::Result eligible=g_bridge->resolvePropellantContext(vesselId_,context,location);
-        if(eligible.ok&&context.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION){
-            sprintf(line,"SHIPYARD: %.36s",location.c_str());DrawLine(hDC,y,line);
-        }else DrawLine(hDC,y,"DOCK TO A REGISTERED ORBITAL STATION");
+        sprintf(line,"SHIPYARD: %.36s",location.c_str());DrawLine(hDC,y,line);
         oem::Credits balance=0;
         if(g_bridge->companyBalance(balance)){sprintf(line,"COMPANY: %lld CR",(long long)balance);DrawLine(hDC,y,line);}
         DrawLine(hDC,y,"UP/DOWN: SELECT   B: PREPARE   Y: BUY");
@@ -4581,20 +4584,30 @@ public:
     }
     bool ConsumeKeyBuffered(DWORD key) override {
         if(!g_bridge)return false;
-        const std::vector<oem::ShipDefinition>& ships=g_bridge->shipCatalog().entries();
-        if(key==OAPI_KEY_UP||key=='U'){if(!ships.empty()&&selected_>0)--selected_;pending_=false;return true;}
-        if(key==OAPI_KEY_DOWN||key=='D'){if(selected_+1<ships.size())++selected_;pending_=false;return true;}
+        oem::PropellantPriceContext context;std::string location;
+        std::vector<const oem::ShipDefinition*> ships;
+        const bool atShipyard=eligibleShips(ships,context,location);
+        if(key==OAPI_KEY_UP||key=='U'){
+            if(atShipyard&&!ships.empty()&&selected_>0)--selected_;
+            pending_=false;return true;
+        }
+        if(key==OAPI_KEY_DOWN||key=='D'){
+            if(atShipyard&&selected_+1<ships.size())++selected_;
+            pending_=false;return true;
+        }
         if(key==OAPI_KEY_B){
-            if(ships.empty()){status_="No installed vessel classes are available.";return true;}
+            if(!atShipyard){status_="Land at a registered spaceport or dock to a registered orbital station.";return true;}
+            if(ships.empty()){status_="No approved ship classes support this delivery location.";return true;}
+            if(selected_>=ships.size())selected_=ships.size()-1;
             pending_=true;status_="Purchase prepared. Press Y to create and pay, or X to cancel.";return true;
         }
         if(key==OAPI_KEY_X){pending_=false;status_="Purchase cancelled.";return true;}
         if(key==OAPI_KEY_Y){
             if(!pending_){status_="Press B first to prepare the selected purchase.";return true;}
             pending_=false;
-            if(selected_>=ships.size()){status_="Selected class is no longer available.";return true;}
+            if(!atShipyard||selected_>=ships.size()){status_="Shipyard location or catalogue changed; prepare again.";return true;}
             std::string created;
-            const oem::Result result=g_bridge->performShipPurchase(vesselId_,ships[selected_].className,created);
+            const oem::Result result=g_bridge->performShipPurchase(vesselId_,ships[selected_]->className,created);
             status_=result.ok?("Purchased "+created+". Open OEM Player Fleet (V) to inspect it."):result.code+": "+result.message;
             return true;
         }
@@ -4622,6 +4635,18 @@ public:
         return 0;
     }
 private:
+    bool eligibleShips(std::vector<const oem::ShipDefinition*>& ships,
+        oem::PropellantPriceContext& context,std::string& location) const {
+        ships.clear();
+        if(!g_bridge||!g_bridge->resolvePropellantContext(vesselId_,context,location).ok)return false;
+        const std::vector<oem::ShipDefinition>& all=g_bridge->shipCatalog().entries();
+        for(std::size_t i=0;i<all.size();++i){
+            const bool compatible=context.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION
+                ?all[i].orbitalDelivery:all[i].surfaceDelivery;
+            if(compatible)ships.push_back(&all[i]);
+        }
+        return true;
+    }
     void DrawLine(HDC hDC,int&y,const char*text){TextOutA(hDC,4,y,text,(int)strlen(text));y+=(int)ch;}
     std::string vesselId_;
     std::size_t selected_;
