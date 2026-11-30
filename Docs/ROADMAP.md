@@ -7,6 +7,15 @@
 
 # Roadmap
 
+## Recommended next work order
+
+1. **Roadmap and validation cleanup** — keep completion marks aligned with confirmed in-game behavior; finish only the remaining targeted edge-case checks (ship sale at both location types, missing/renamed vessel recovery, and untested transfer rejection/docking cases).
+2. **Maintenance balancing** — observe wear and repair costs over longer flights, tune the configurable rates, and only then consider condition-based engine or handling penalties.
+3. **Background economy** — add the global activity enable/intensity setting, configurable abstract transport capacity, and an in-game market activity/history view.
+4. **Missions and reputation** — expand mission flavor text, add organization-specific issuer identities and reputation, then broaden mission objectives and abstract simulation-resolved missions.
+5. **Unified OEM interface** — consolidate the existing MFD functions into one navigable interface while preserving transaction safeguards and the 35-character line limit.
+
+
 ### Phase 0 — first-run installation bootstrap
 
 - [ ] Make the native module self-initializing so installation can consist of copying the single OEM DLL into the Orbiter module folder.
@@ -38,7 +47,7 @@
 - [x] Connect verified events to contract/cargo eligibility and settlement; delivery, VISIT and DOCK mission behavior has been runtime-confirmed by the user.
 - [x] Generalize the native market location resolver to accept either a registered docked station or a landed vessel within 5 km of an Orbiter surface base.
 - [x] Use the same explicit per-location stock configuration and global economy journal for planetary bases and stations.
-- [ ] Runtime-validate planetary-base BUY/SELL, stock accounting, and recovery after scenario restart in Orbiter 2010.
+- [x] Runtime-validate planetary-base BUY/SELL, stock accounting, and recovery after scenario restart in Orbiter 2010. The user confirmed planetary-base trading works.
 
 ## Phase A — career and persistence
 - [ ] New company / career state beyond the explicitly configured opening account.
@@ -49,7 +58,7 @@
 ## Phase B — stations, markets, and cargo
 - [ ] Solar-system location identifiers and station definitions, shared by stations and planetary bases.
 - [x] Add a versioned planetary spaceport registry with stable body/base IDs, coordinates, parent-body mass/radius, derived gravity/escape velocity, and VTOL pad/ILS metadata.
-- [ ] Runtime-validate the generated spaceport registry against the active Orbiter installation and compare its entries with the simulator's configured surface bases.
+- [x] Runtime-validate the generated spaceport registry against the active Orbiter installation and compare its entries with the simulator's configured surface bases. The user confirmed the registry matches the bases actually present in the game.
 - [x] Portable market catalog, quote engine, and atomic BUY/SELL transaction engine.
 - [x] Global journal records market trades in the same ordered stream as cargo exchanges.
 - [x] Native Location Market MFD (key M) with cargo selection, 1/5/10/MAX quantity selection, BUY/SELL operations, account/stock/manifest display, and registered-station or verified-spaceport access.
@@ -132,7 +141,7 @@
 - [x] Native bridge integration and Delivery Contracts MFD (key D), with offers derived from configured source stock and other registered orbital stations or planetary spaceports; planetary destination inventories are available during journal recovery.
 - [x] Runtime-validate delivery and payout recovery after scenario restart in Orbiter 2010. (The user confirmed that the scenario reloads correctly and no duplicate payout occurs.)
 
-### Mission generation and contract system — planned
+### Mission generation and contract system — implemented foundation; expansion planned
 
 Current route-quote defaults are centralized in `MissionEconomicsConfig`: nominal estimate speed 10 km/s, 1.5 deadline margin, six-hour base allowance, one credit per estimated kilometre, 100-credit minimum reward, 500,000-credit reward cap, and a one-year maximum allowance. These are economic tuning assumptions, not Orbiter flight-performance predictions.
 
@@ -144,9 +153,10 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Use a consistent route-distance model: great-circle surface distance for same-body spaceport routes; Orbiter global endpoint separation as an explicitly typed estimate for station/orbital/inter-body combinations. The latter is a straight-line estimate, never represented as a proven flight path.
 - [x] Derive each mission's deadline/time allowance and reward from its route distance through `MissionEconomicsConfig`, with configurable nominal speed, time margin, base allowance, per-kilometre reward, and minimum/maximum bounds; longer routes generally allow more time and pay more.
 - [x] Persist generated mission-board contents and per-location generation state in `OEMData/mission_boards.dat`; offers remain stable across MFD refresh and scenario reload, and acceptance removes an offer from the shared board. Accepted missions retain their quoted reward/deadline in the economy journal.
-- [ ] Expand the existing delivery-contract prototype into a durable mission system, initially offering standalone missions while keeping the data model extensible to future multi-stage chains and campaigns.
+- [x] Expand the existing delivery-contract prototype into a durable mission system, initially offering standalone missions while keeping the data model extensible to future multi-stage chains and campaigns.
 - [x] Generate validated delivery offers procedurally from a curated starter pool of four compatible delivery templates (routine supply, priority delivery, regional logistics, and long-range logistics); validate registered locations, cargo catalogue, available stock, and Orbiter route observations before publishing. The starter templates are delivery variants, not yet separate non-delivery objective mechanics.
 - [x] Assemble deterministic mission flavor text from reusable context-aware templates (routine supply, priority shortage, regional logistics, or remote logistics); text is stored with board v3 and carried into the accepted-contract journal, and every briefing matches the actual cargo and destination.
+- [ ] Add more varied mission flavor-text templates, situational details, and phrasing so repeated offers feel less repetitive while remaining consistent with the actual cargo, issuer, origin, destination, and mission type.
 - [x] Add validated objective rules for cargo delivery, verified spaceport visits, and verified station docking; match the exact vessel, target, body, acceptance time, deadline, and required cargo evidence. Visit/docking offers are generated from registered economic locations and presented in a separate MFD.
 - [x] Add a portable lifecycle book for non-delivery objectives: acceptance, evidence-based completion, deadline expiry, cancellation, idempotent ledger payout, and replay hooks.
 - [x] Add a persistent independent-objective board in `OEMData/objective_mission_boards.dat`, with deterministic zero-to-three visit/docking offers per registered economic origin and daily simulation-time refresh.
@@ -177,7 +187,7 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [ ] Configure initial resource profiles and renewable sources for appropriate planetary bases, orbital stations, and resource regions; keep resource types and rates configurable.
 - [x] Load primary-resource source definitions in the native bridge, commit due production using Orbiter simulation time, persist scheduler timestamps, and log each committed production cycle.
 
-### Abstract economic agents and background trade — in progress
+### Abstract economic agents and background trade — core implemented; controls and UI planned
 
 - [x] Introduce abstract economic agents (organizations, suppliers, customers, carriers, and competitors) that exist only in the OEM economy model and do not require physical Orbiter vessels or NPC navigation AI.
 - [x] Simulate background trade between abstract agents and registered orbital stations/planetary spaceports so the player is not the only economic actor in the solar system. The first default profile is one interplanetary trader; the configuration supports additional agents.
@@ -192,7 +202,7 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Replace the fixed inter-location wait with distance-aware transit estimates: same-body spaceports use great-circle surface distance; other routes use current Orbiter global endpoint separation as an explicitly abstract straight-line estimate. Transit uses a nominal 10 km/s economic speed and never falls below the agent activity interval.
 - [ ] Add configurable transport capacity and prevent agents from moving more cargo per trip than their abstract fleet capacity.
 
-### Player fleet ownership and ship purchasing — implementation in progress
+### Player fleet ownership and ship purchasing — core implemented; edge-case validation planned
 
 Orbital purchasing and initial fuel delivery have been implemented and runtime-tested by the user. Planetary-surface purchasing is implemented on `feature/ship-purchasing` and runtime-tested by the user: vessel creation, initial fuel, and scenario save/reload work. Automatic DeltaGlider landing-gear deployment remains an accepted vehicle-specific limitation.
 
@@ -212,17 +222,19 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] Initial fleet MFD shows purchased vessels, presence/missing status, class, acquisition price and acquisition location.
 - [x] User runtime-tested orbital purchase, vessel creation, initial 10% fuel, separate fuel debit and scenario reload; no repeated purchase debit occurred after reload.
 - [x] User runtime-tested planetary purchase: the vessel is created at the surface shipyard, receives its initial fuel reserve, and survives scenario save/reload. Landing gear remains retracted; this is an accepted limitation.
-- [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
+- [x] Runtime-test insufficient funds for combined ship and initial fuel. The user confirmed the insufficient-funds case behaves correctly.
+- [ ] Runtime-test missing/renamed vessels and recovery from interrupted surface delivery.
 - [x] Expand fleet MFD for OEM-purchased vessels only to show each vessel's current location; do not add remote control or remote management actions. Vessel control remains a physical focus transfer that requires the existing proximity/docking conditions.
 - [x] Resolve fleet display location from each vessel's own live Orbiter handle (registered station, docked partner, landed base/body, orbiting body, or free flight); keep each displayed line within the 35-character MFD limit.
 - [x] Runtime-test fleet location display across the relevant vessel states; user confirmed that all location displays work correctly, including for non-focused vessels.
-- [ ] Treat every non-focused owned vessel as mothballed: no fuel, maintenance, storage, or other recurring charges. Apply operating costs and maintenance only to the currently focused player vessel.
+- [x] Treat every non-focused owned vessel as mothballed: no fuel, maintenance, storage, or other recurring charges. Apply operating costs and maintenance only to the currently focused player vessel.
 - [x] Add physical control transfer to an OEM-purchased vessel from the fleet MFD. The target must exist in the current scenario and be recorded in the OEM purchase registry; transfer uses Orbiter focus switching without creating, deleting, or repositioning vessels.
 - [x] Require free-flight targets to be within 100 metres of the currently focused vessel.
 - [x] Allow transfer to a docked target when the focused vessel is docked directly to that target, or when both vessels share the same docking partner (station or ship); transfer never detaches either vessel.
 - [x] User runtime-tested fleet focus transfer on a planetary surface; the active vessel switched to the purchased target without Orbiter crashing.
 - [x] User runtime-tested docking two ships and transferring control between them; docking and focus transfer both work.
-- [ ] Runtime-test free-flight proximity transfer, rejection outside 100 metres, direct ship-to-ship transfer, transfer between ships sharing a station/ship docking partner, and rejection when not physically connected.
+- [x] Runtime-test free-flight proximity transfer at an orbital station and a planetary spaceport. The user confirmed control transfer works in both free-flight contexts.
+- [ ] Runtime-test rejection outside 100 metres, direct ship-to-ship transfer, transfer between ships sharing a station/ship docking partner, and rejection when not physically connected.
 
 - [x] Add a 70% resale valuation based on the original OEM acquisition price, rounded down using overflow-safe integer arithmetic.
 - [x] Add replay-safe ship-sale journal entries that credit the company account exactly once; reconcile sold purchase records and remove leftover scenario vessels after reload.
@@ -233,8 +245,8 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 
 - [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
-- [ ] Reconcile OEM purchase records against live Orbiter vessels on scenario load; retain missing purchase records for recovery and display them as missing.
-- [ ] Apply fleet management and sale eligibility only to vessels present in the OEM purchase registry.
+- [x] Reconcile OEM purchase records against live Orbiter vessels on scenario load; retain missing purchase records for recovery and display them as missing.
+- [x] Apply fleet management and sale eligibility only to vessels present in the OEM purchase registry.
 
 - [x] Add a persistent player-owned vessel registry, separate from the general list of vessels currently present in Orbiter; purchased-vessel ownership survives scenario reloads and is reconciled against durable purchase debits.
 - [x] Add an in-game ship catalogue based on explicitly approved vessel classes that are actually installed in the user's Orbiter configuration; scan Config/Vessels, validate the class and referenced module, and apply the `shipyard_catalog.cfg` allowlist.
@@ -268,7 +280,7 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Revisit wear rate and repair cost after the first gameplay test; do not apply any physical-stat or handling penalties until this phase is verified.
 
 ## Phase E — fleet and company growth
-- [ ] Active-vessel operating costs and maintenance only; inactive owned vessels remain mothballed and incur no recurring costs.
+- [x] Active-vessel operating costs and maintenance only; inactive owned vessels remain mothballed and incur no recurring costs.
 - [ ] Stock-vessel adapters, then documented third-party adapters.
 - [ ] Company levels, hiring, and fleet management.
 
