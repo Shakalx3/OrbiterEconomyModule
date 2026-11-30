@@ -1464,59 +1464,129 @@ public:
         }
         if(purchaseId.empty())
             return oem::Result::failure("SHIP_PURCHASE_ID","Could not allocate a unique vessel purchase identity.");
+        oem::ShipDefinition selectedDefinition;
+        if(!shipCatalog_.find(className,selectedDefinition))
+            return oem::Result::failure("SHIP_CLASS_UNAVAILABLE","Selected vessel class disappeared from the installed catalogue.");
+        const oem::ShipDeliveryKind deliveryKind=
+            locationContext.locationKind==oem::PROPELLANT_LOCATION_ORBITAL_STATION
+                ?oem::SHIP_DELIVERY_ORBITAL:oem::SHIP_DELIVERY_SURFACE;
         oem::ShipPurchaseQuote quote;
         result=oem::createShipPurchaseQuote(shipCatalog_,purchaseId,className,
-            locationContext.locationId,oem::SHIP_DELIVERY_ORBITAL,balance,
+            locationContext.locationId,deliveryKind,balance,
             currentSimulationTime_,quote);
         if(!result.ok)return result;
 
         OBJHANDLE focus=oapiGetFocusObject();
         VESSEL* buyer=focus&&oapiIsVessel(focus)?oapiGetVesselInterface(focus):0;
         if(!buyer)return oem::Result::failure("SHIP_PURCHASE_BUYER","Focused vessel interface is unavailable.");
-        OBJHANDLE stationHandle=0;
-        std::string stationName;
-        for(UINT i=0;i<buyer->DockCount();++i){
-            DOCKHANDLE dock=buyer->GetDockHandle(i);if(!dock)continue;
-            OBJHANDLE other=buyer->GetDockStatus(dock);if(!other||!oapiIsVessel(other))continue;
-            char name[128]={};oapiGetObjectName(other,name,sizeof(name));
-            if(name[0]&&economicStations_.isStation(name)){stationHandle=other;stationName=name;break;}
+        OBJHANDLE created=0;
+        std::string deliveryLocation=displayLocation;
+        if(deliveryKind==oem::SHIP_DELIVERY_ORBITAL){
+            OBJHANDLE stationHandle=0;
+            std::string stationName;
+            for(UINT i=0;i<buyer->DockCount();++i){
+                DOCKHANDLE dock=buyer->GetDockHandle(i);if(!dock)continue;
+                OBJHANDLE other=buyer->GetDockStatus(dock);if(!other||!oapiIsVessel(other))continue;
+                char name[128]={};oapiGetObjectName(other,name,sizeof(name));
+                if(name[0]&&economicStations_.isStation(name)){stationHandle=other;stationName=name;break;}
+            }
+            if(!stationHandle)
+                return oem::Result::failure("SHIP_PURCHASE_STATION","The focused vessel is not docked to a registered economic station.");
+            VESSEL* station=oapiGetVesselInterface(stationHandle);
+            if(!station)return oem::Result::failure("SHIP_PURCHASE_STATION","Registered station interface is unavailable.");
+            VESSELSTATUS2 stationStatus;ZeroMemory(&stationStatus,sizeof(stationStatus));
+            stationStatus.version=2;station->GetStatusEx(&stationStatus);
+            if(stationStatus.status!=0||!stationStatus.rbody)
+                return oem::Result::failure("SHIP_PURCHASE_SPAWN","The registered shipyard must be in free flight around a valid reference body.");
+            const double radius=sqrt(stationStatus.rpos.x*stationStatus.rpos.x+
+                stationStatus.rpos.y*stationStatus.rpos.y+stationStatus.rpos.z*stationStatus.rpos.z);
+            if(!(radius>1.0)||!_finite(radius))
+                return oem::Result::failure("SHIP_PURCHASE_SPAWN","Station orbital position is invalid.");
+            const double stationSize=station->GetSize()>0.0?station->GetSize():100.0;
+            const double offset=(std::max)(10000.0,(selectedDefinition.sizeMeters+stationSize)*2.0+5000.0);
+            const double ux=stationStatus.rpos.x/radius,uy=stationStatus.rpos.y/radius,uz=stationStatus.rpos.z/radius;
+            VECTOR3 stationGlobal;station->GetGlobalPos(stationGlobal);
+            VECTOR3 candidateGlobal={stationGlobal.x+ux*offset,stationGlobal.y+uy*offset,stationGlobal.z+uz*offset};
+            const double minimumSeparation=(std::max)(5000.0,(selectedDefinition.sizeMeters+stationSize)*1.25+1000.0);
+            for(DWORD i=0;i<oapiGetVesselCount();++i){
+                OBJHANDLE other=oapiGetVesselByIndex((int)i);if(!other)continue;
+                VECTOR3 otherGlobal;oapiGetGlobalPos(other,&otherGlobal);
+                const double dx=candidateGlobal.x-otherGlobal.x,dy=candidateGlobal.y-otherGlobal.y,dz=candidateGlobal.z-otherGlobal.z;
+                if(dx*dx+dy*dy+dz*dz<minimumSeparation*minimumSeparation)
+                    return oem::Result::failure("SHIP_PURCHASE_SPAWN_OCCUPIED","The planned delivery point is too close to another vessel.");
+            }
+            VESSELSTATUS2 spawn;ZeroMemory(&spawn,sizeof(spawn));
+            spawn.version=2;spawn.flag=VS_FUELRESET;spawn.rbody=stationStatus.rbody;
+            spawn.status=0;spawn.base=0;spawn.port=-1;
+            spawn.rpos.x=stationStatus.rpos.x+ux*offset;
+            spawn.rpos.y=stationStatus.rpos.y+uy*offset;
+            spawn.rpos.z=stationStatus.rpos.z+uz*offset;
+            spawn.rvel=stationStatus.rvel;spawn.arot=stationStatus.arot;spawn.vrot=stationStatus.vrot;
+            created=oapiCreateVesselEx(vesselName,quote.className.c_str(),&spawn);
+            deliveryLocation=stationName;
+        }else{
+            const oem::EconomicLocation* location=economicLocations_.find(locationContext.locationId);
+            if(!location||location->kind!=oem::ECONOMIC_LOCATION_SPACEPORT)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_LOCATION","The selected planetary shipyard is not a registered surface spaceport.");
+            char bodyName[256]={},baseName[256]={};
+            strncpy(bodyName,location->celestialBody.c_str(),sizeof(bodyName)-1);
+            strncpy(baseName,location->storageId.c_str(),sizeof(baseName)-1);
+            OBJHANDLE body=oapiGetObjectByName(bodyName);
+            if(!body||oapiGetObjectType(body)!=OBJTP_PLANET)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_BODY","Could not resolve the planetary body for this shipyard.");
+            OBJHANDLE base=oapiGetBaseByName(body,baseName);
+            if(!base)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_BASE","Could not resolve the registered planetary base.");
+            double baseLng=0.0,baseLat=0.0,baseRadius=0.0;
+            oapiGetBaseEquPos(base,&baseLng,&baseLat,&baseRadius);
+            const double bodyRadius=oapiGetSize(body);
+            if(!(bodyRadius>0.0)||!_finite(bodyRadius)||!_finite(baseLng)||
+               !_finite(baseLat)||!_finite(baseRadius)||fabs(baseLat)>PI*0.5)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_COORDINATES","The planetary shipyard coordinates are invalid.");
+            static const double directions[8][2]={
+                {1.0,0.0},{0.7071067811865476,0.7071067811865476},
+                {0.0,1.0},{-0.7071067811865476,0.7071067811865476},
+                {-1.0,0.0},{-0.7071067811865476,-0.7071067811865476},
+                {0.0,-1.0},{0.7071067811865476,-0.7071067811865476}
+            };
+            const double offsets[]={500.0,1000.0,1500.0,2000.0};
+            bool positionFound=false;
+            VESSELSTATUS2 spawn;ZeroMemory(&spawn,sizeof(spawn));
+            for(unsigned int ring=0;ring<sizeof(offsets)/sizeof(offsets[0])&&!positionFound;++ring){
+                for(unsigned int direction=0;direction<8&&!positionFound;++direction){
+                    const double north=directions[direction][0]*offsets[ring];
+                    const double east=directions[direction][1]*offsets[ring];
+                    const double candidateLat=baseLat+north/bodyRadius;
+                    const double cosine=cos(baseLat);
+                    if(fabs(cosine)<1.0e-4||fabs(candidateLat)>PI*0.5)continue;
+                    double candidateLng=baseLng+east/(bodyRadius*cosine);
+                    while(candidateLng>PI)candidateLng-=2.0*PI;
+                    while(candidateLng<-PI)candidateLng+=2.0*PI;
+                    VECTOR3 candidateGlobal;
+                    oapiEquToGlobal(body,candidateLng,candidateLat,baseRadius,&candidateGlobal);
+                    bool occupied=false;
+                    for(DWORD i=0;i<oapiGetVesselCount();++i){
+                        OBJHANDLE other=oapiGetVesselByIndex((int)i);if(!other)continue;
+                        VECTOR3 otherGlobal;oapiGetGlobalPos(other,&otherGlobal);
+                        const double dx=candidateGlobal.x-otherGlobal.x;
+                        const double dy=candidateGlobal.y-otherGlobal.y;
+                        const double dz=candidateGlobal.z-otherGlobal.z;
+                        const double otherSize=oapiGetSize(other)>0.0?oapiGetSize(other):50.0;
+                        const double clearance=(std::max)(150.0,
+                            (selectedDefinition.sizeMeters+otherSize)*1.5+50.0);
+                        if(dx*dx+dy*dy+dz*dz<clearance*clearance){occupied=true;break;}
+                    }
+                    if(occupied)continue;
+                    spawn.version=2;spawn.flag=VS_FUELRESET;spawn.rbody=body;
+                    spawn.status=1;spawn.surf_lng=candidateLng;spawn.surf_lat=candidateLat;
+                    spawn.surf_hdg=0.0;spawn.arot.x=10.0;
+                    positionFound=true;
+                }
+            }
+            if(!positionFound)
+                return oem::Result::failure("SHIP_PURCHASE_SURFACE_OCCUPIED","No safe surface delivery position was found near the planetary shipyard.");
+            created=oapiCreateVesselEx(vesselName,quote.className.c_str(),&spawn);
         }
-        if(!stationHandle)
-            return oem::Result::failure("SHIP_PURCHASE_STATION","The focused vessel is not docked to a registered economic station.");
-        VESSEL* station=oapiGetVesselInterface(stationHandle);
-        if(!station)return oem::Result::failure("SHIP_PURCHASE_STATION","Registered station interface is unavailable.");
-        VESSELSTATUS2 stationStatus;ZeroMemory(&stationStatus,sizeof(stationStatus));
-        stationStatus.version=2;station->GetStatusEx(&stationStatus);
-        if(stationStatus.status!=0||!stationStatus.rbody)
-            return oem::Result::failure("SHIP_PURCHASE_SPAWN","The registered shipyard must be in free flight around a valid reference body.");
-        const double radius=sqrt(stationStatus.rpos.x*stationStatus.rpos.x+
-            stationStatus.rpos.y*stationStatus.rpos.y+stationStatus.rpos.z*stationStatus.rpos.z);
-        if(!(radius>1.0)||!_finite(radius))
-            return oem::Result::failure("SHIP_PURCHASE_SPAWN","Station orbital position is invalid.");
-        oem::ShipDefinition selectedDefinition;
-        if(!shipCatalog_.find(className,selectedDefinition))
-            return oem::Result::failure("SHIP_CLASS_UNAVAILABLE","Selected vessel class disappeared from the installed catalogue.");
-        const double stationSize=station->GetSize()>0.0?station->GetSize():100.0;
-        const double offset=(std::max)(10000.0,(selectedDefinition.sizeMeters+stationSize)*2.0+5000.0);
-        const double ux=stationStatus.rpos.x/radius,uy=stationStatus.rpos.y/radius,uz=stationStatus.rpos.z/radius;
-        VECTOR3 stationGlobal;station->GetGlobalPos(stationGlobal);
-        VECTOR3 candidateGlobal={stationGlobal.x+ux*offset,stationGlobal.y+uy*offset,stationGlobal.z+uz*offset};
-        const double minimumSeparation=(std::max)(5000.0,(selectedDefinition.sizeMeters+stationSize)*1.25+1000.0);
-        for(DWORD i=0;i<oapiGetVesselCount();++i){
-            OBJHANDLE other=oapiGetVesselByIndex((int)i);if(!other)continue;
-            VECTOR3 otherGlobal;oapiGetGlobalPos(other,&otherGlobal);
-            const double dx=candidateGlobal.x-otherGlobal.x,dy=candidateGlobal.y-otherGlobal.y,dz=candidateGlobal.z-otherGlobal.z;
-            if(dx*dx+dy*dy+dz*dz<minimumSeparation*minimumSeparation)
-                return oem::Result::failure("SHIP_PURCHASE_SPAWN_OCCUPIED","The planned delivery point is too close to another vessel.");
-        }
-        VESSELSTATUS2 spawn;ZeroMemory(&spawn,sizeof(spawn));
-        spawn.version=2;spawn.flag=VS_FUELRESET;spawn.rbody=stationStatus.rbody;
-        spawn.status=0;spawn.base=0;spawn.port=-1;
-        spawn.rpos.x=stationStatus.rpos.x+ux*offset;
-        spawn.rpos.y=stationStatus.rpos.y+uy*offset;
-        spawn.rpos.z=stationStatus.rpos.z+uz*offset;
-        spawn.rvel=stationStatus.rvel;spawn.arot=stationStatus.arot;spawn.vrot=stationStatus.vrot;
-        OBJHANDLE created=oapiCreateVesselEx(vesselName,quote.className.c_str(),&spawn);
         if(!created)
             return oem::Result::failure("SHIP_PURCHASE_CREATE","Orbiter could not instantiate the selected installed vessel class.");
         VESSEL* purchasedVessel=oapiGetVesselInterface(created);
@@ -1682,8 +1752,9 @@ public:
             oapiWriteLog(fuelLog);
         }
         createdVesselName=purchaseId;
-        char log[256];sprintf(log,"OEM SHIP PURCHASE: vessel=%s class=%s price=%lld location=%s",
-            purchaseId.c_str(),quote.className.c_str(),(long long)quote.price,stationName.c_str());
+        char log[256];sprintf(log,"OEM SHIP PURCHASE: vessel=%s class=%s price=%lld delivery=%s location=%s",
+            purchaseId.c_str(),quote.className.c_str(),(long long)quote.price,
+            deliveryKind==oem::SHIP_DELIVERY_SURFACE?"SURFACE":"ORBITAL",deliveryLocation.c_str());
         oapiWriteLog(log);
         return oem::Result::success();
     }
