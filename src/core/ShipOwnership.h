@@ -46,6 +46,8 @@ struct ShipPurchaseQuote {
     ShipPurchaseQuote();
 };
 
+Result calculateShipSaleProceeds(Credits acquisitionPrice, Credits& proceeds);
+
 Result createShipPurchaseQuote(const ShipCatalog& catalog,
                                const std::string& purchaseId,
                                const std::string& className,
