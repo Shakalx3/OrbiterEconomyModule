@@ -225,8 +225,8 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] Add replay-safe ship-sale journal entries that credit the company account exactly once; reconcile sold purchase records and remove leftover scenario vessels after reload.
 - [x] Add fleet MFD sale preparation and explicit confirmation; only OEM-purchased vessels are eligible, and the currently focused vessel cannot be sold.
 - [x] Require the sold vessel to be physically present at a registered orbital station or planetary spaceport; refuse sale while OEM cargo or active assigned missions/contracts remain.
-- [x] Runtime-test ship sale transaction and physical vessel removal in Orbiter; the user confirmed that the sale payout reaches the company account and the sold vessel disappears. Fleet-list cleanup and save/reload recovery remain to be verified.
-- [ ] Runtime-test ship sale at both an orbital shipyard and a planetary spaceport, including fleet registry update and save/reload recovery.
+- [x] Runtime-test ship sale in Orbiter: 70% of the original purchase price is credited to the company account, the vessel is physically removed, disappears from the fleet list, and does not return after scenario reload; no duplicate payout occurs.
+- [ ] Repeat ship-sale runtime validation at both an orbital shipyard and a planetary spaceport.
 
 - [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
