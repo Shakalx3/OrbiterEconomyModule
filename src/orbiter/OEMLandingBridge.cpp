@@ -47,6 +47,7 @@
 #include "../core/ProductionRecipeConfig.h"
 #include "../core/MarketPricing.h"
 #include "../core/ShipOwnership.h"
+#include "../core/ShipMaintenance.h"
 
 namespace {
 
@@ -592,7 +593,7 @@ public:
           spaceportRegistryPath_(makeEconomyDataFilePath(hDLL, "spaceports.registry")),
           economicStations_(), economicStationsPath_(makeEconomyDataFilePath(hDLL, "economic_stations.registry")),
           spaceportRegistry_(), economicLocations_(), economicStationsReady_(false), cargoServicesReady_(false), ledger_(), cargoCatalog_(), economyReady_(false), journalReady_(false), sessionId_(),
-          currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0), fleet_(), fleetPath_(makeEconomyDataFilePath(hDLL, "player_fleet.registry")), shipCatalog_(), shipCatalogReady_(false), orbiterRoot_(makeOrbiterRoot(hDLL)), shipPurchaseSequence_(0), pendingFocusTarget_() {
+          currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0), fleet_(), fleetPath_(makeEconomyDataFilePath(hDLL, "player_fleet.registry")), shipCatalog_(), shipCatalogReady_(false), orbiterRoot_(makeOrbiterRoot(hDLL)), shipPurchaseSequence_(0), pendingFocusTarget_(), maintenance_(), maintenancePath_(makeEconomyDataFilePath(hDLL, "ship_maintenance.dat")), maintenanceReady_(false), maintenanceOperationSequence_(0) {
         g_bridge = this;
     }
 
@@ -2045,6 +2046,64 @@ public:
         return nearest >= 0.0 && nearest <= 5000.0 ? baseId : std::string();
     }
 
+    bool maintenanceStatus(const std::string& vesselId, unsigned int& condition, unsigned long long& flightSeconds) const {
+        oem::ShipMaintenanceRecord record;
+        if (!maintenanceReady_ || !maintenance_.find(vesselId, record)) return false;
+        condition = record.conditionBasisPoints;
+        flightSeconds = record.flightSeconds;
+        return true;
+    }
+
+    oem::Result repairOwnedVessel(const std::string& vesselId, oem::Credits& costOut) {
+        costOut = 0;
+        if (!economyReady_ || !journalReady_ || !maintenanceReady_ ||
+            maintenancePath_.empty() || economyJournalPath_.empty())
+            return oem::Result::failure("MAINTENANCE_UNAVAILABLE", "Maintenance or economy data is unavailable.");
+        if (!isFocusedVessel(vesselId))
+            return oem::Result::failure("MAINTENANCE_FOCUS", "Only the currently controlled vessel can be serviced.");
+        oem::OwnedVesselRecord owned;
+        if (!fleet_.findByVessel(vesselId, owned))
+            return oem::Result::failure("MAINTENANCE_NOT_OWNED", "Only OEM-purchased vessels can be serviced.");
+        oem::PropellantPriceContext serviceContext;
+        std::string serviceLocation;
+        oem::Result result = resolvePropellantContextForVessel(vesselId, serviceContext, serviceLocation);
+        if (!result.ok)
+            return oem::Result::failure("MAINTENANCE_NOT_AT_SERVICE",
+                "Dock at a registered station or land at a registered spaceport to repair.");
+        oem::Credits cost = 0;
+        result = maintenance_.repairCost(vesselId, 10000, cost);
+        if (!result.ok) return result;
+        if (cost <= 0) return oem::Result::failure("MAINTENANCE_NOT_NEEDED", "The vessel is already fully serviced.");
+        oem::Credits balance = 0;
+        if (!ledger_.getBalance("company", balance) || balance < cost)
+            return oem::Result::failure("MAINTENANCE_FUNDS", "Company account has insufficient funds for repairs.");
+        char operation[256];
+        sprintf(operation, "repair-%s-%lu-%lu", vesselId.c_str(),
+            (unsigned long)GetTickCount(), ++maintenanceOperationSequence_);
+        result = economyJournalStore_.chargePropellant(economyJournalPath_,
+            std::string("maintenance:") + operation, "company", cost,
+            currentSimulationTime_, ledger_);
+        if (!result.ok) return result;
+        result = maintenance_.restore(vesselId, 10000);
+        if (!result.ok) {
+            maintenanceReady_ = false;
+            return oem::Result::failure("MAINTENANCE_RECOVERY",
+                "Payment was recorded but maintenance state needs recovery; servicing is disabled for this session.");
+        }
+        result = maintenance_.save(maintenancePath_);
+        if (!result.ok) {
+            maintenanceReady_ = false;
+            return oem::Result::failure("MAINTENANCE_SAVE",
+                "Payment was recorded; repaired condition could not be saved. Maintenance is disabled for this session.");
+        }
+        costOut = cost;
+        char message[384];
+        sprintf(message, "OEM MAINTENANCE: repaired vessel=%s location=%s cost=%lld CR",
+            vesselId.c_str(), serviceLocation.c_str(), (long long)cost);
+        oapiWriteLog(message);
+        return oem::Result::success();
+    }
+
     // Resolve a fleet vessel by its own Orbiter handle, never by current focus.
     // This is display-only: it does not change vessel state or trigger charges.
     std::string fleetVesselLocation(const std::string& vesselId) const {
@@ -2479,6 +2538,7 @@ public:
         if (!starterFilesReady)
             oapiWriteLog((char*)"OEM Startup: one or more starter files could not be installed; economy initialization will be stopped.");
         clearCompletionNotice();
+        if (maintenanceReady_ && !maintenancePath_.empty()) maintenance_.save(maintenancePath_);
         landingMonitors_.clear();
         flightMonitors_.clear();
         dockingMonitors_.clear();
@@ -2742,6 +2802,27 @@ public:
 
         VESSEL *vessel = oapiGetVesselInterface(hVessel);
         if (!vessel) return;
+
+        if (maintenanceReady_ && economyReady_ && vessel->GetName() &&
+            fleet_.isOwned(vessel->GetName()) && simdt > 0.0 &&
+            !(vessel->GetFlightStatus() & 1u) && !vessel->GroundContact()) {
+            const std::string activeId = vessel->GetName();
+            oem::ShipMaintenanceRecord before;
+            if (maintenance_.find(activeId, before)) {
+                const oem::Result worn = maintenance_.addFlightTime(activeId, simdt);
+                if (worn.ok) {
+                    oem::ShipMaintenanceRecord after;
+                    if (maintenance_.find(activeId, after) &&
+                        after.conditionBasisPoints != before.conditionBasisPoints) {
+                        const oem::Result saved = maintenance_.save(maintenancePath_);
+                        if (!saved.ok) {
+                            maintenanceReady_ = false;
+                            oapiWriteLog((char*)"OEM Maintenance: save failed; wear tracking disabled.");
+                        }
+                    }
+                }
+            }
+        }
 
         oem::LandingObservation landing;
         landing.vesselPresent = true;
@@ -4047,6 +4128,25 @@ private:
             oapiWriteLog(error);
             return false;
         }
+        if (maintenancePath_.empty()) return false;
+        const oem::Result maintenanceLoaded = maintenance_.load(maintenancePath_);
+        if (!maintenanceLoaded.ok) {
+            char error[384];
+            sprintf(error, "OEM Maintenance: load failed (%s): %s",
+                maintenanceLoaded.code.c_str(), maintenanceLoaded.message.c_str());
+            oapiWriteLog(error);
+            return false;
+        }
+        maintenanceReady_ = true;
+        const std::vector<oem::OwnedVesselRecord>& maintenanceFleet = fleet_.vessels();
+        for (std::size_t i = 0; i < maintenanceFleet.size(); ++i) {
+            const oem::Result ensured = maintenance_.ensure(
+                maintenanceFleet[i].vesselId, maintenanceFleet[i].acquisitionPrice);
+            if (!ensured.ok) { maintenanceReady_ = false; return false; }
+        }
+        if (!maintenance_.save(maintenancePath_)) { maintenanceReady_ = false; return false; }
+        oapiWriteLog((char*)"OEM Maintenance: vessel condition records loaded.");
+
 
         shipCatalog_.clear();
         shipCatalogReady_ = false;
@@ -4387,6 +4487,10 @@ private:
     oem::SimulationSeconds notificationUntil_;
     oem::PlayerFleetRegistry fleet_;
     std::string fleetPath_;
+    oem::ShipMaintenanceBook maintenance_;
+    std::string maintenancePath_;
+    bool maintenanceReady_;
+    unsigned long maintenanceOperationSequence_;
     oem::ShipCatalog shipCatalog_;
     bool shipCatalogReady_;
     std::string orbiterRoot_;
