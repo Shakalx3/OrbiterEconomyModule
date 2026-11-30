@@ -55,11 +55,6 @@ bool sameRecord(const OwnedVesselRecord&a,const OwnedVesselRecord&b) {
 }
 }
 
-bool isPlayerOwnedVessel(const std::string& vesselId,
-                         const std::set<std::string>& registeredEconomicStations) {
-    return !vesselId.empty() && registeredEconomicStations.find(vesselId)==registeredEconomicStations.end();
-}
-
 ShipDefinition::ShipDefinition():price(0),sizeMeters(100.0),orbitalDelivery(false),surfaceDelivery(false),surfaceGearKey(0){}
 ShipPurchaseQuote::ShipPurchaseQuote():deliveryKind(SHIP_DELIVERY_ORBITAL),price(0),simulationTime(0){}
 
