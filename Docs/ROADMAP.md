@@ -257,6 +257,16 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Add a migration/compatibility pass so existing individual MFD entry points can remain available temporarily during development, then retire redundant registrations only after the unified interface has equivalent coverage.
 - [ ] Runtime-test every consolidated section in Orbiter 2010, including market transactions, mission acceptance/completion, refuelling, ship purchase, fleet transfer, and save/reload behavior.
 
+### Ship maintenance — implementation in progress
+- [x] Add a portable maintenance model with per-vessel condition and accumulated flight time.
+- [x] Accumulate wear only while an OEM-owned vessel is the active focus and is airborne; inactive fleet vessels and parked vessels remain mothballed.
+- [x] Set the initial test rate to 0.1% condition loss per 10 hours of active flight (1 basis point per flight hour); keep the rate easy to rebalance.
+- [x] Persist maintenance condition and flight time in OEMData/ship_maintenance.dat.
+- [x] Show condition and flight hours in the Player Fleet MFD.
+- [x] Add full repair at registered orbital stations and planetary spaceports, with payment through the company economy journal.
+- [ ] Runtime-test wear accumulation, save/reload, repair eligibility, repair pricing, and persistence after repair in Orbiter.
+- [ ] Revisit wear rate and repair cost after the first gameplay test; do not apply any physical-stat or handling penalties until this phase is verified.
+
 ## Phase E — fleet and company growth
 - [ ] Active-vessel operating costs and maintenance only; inactive owned vessels remain mothballed and incur no recurring costs.
 - [ ] Stock-vessel adapters, then documented third-party adapters.
