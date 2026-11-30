@@ -213,12 +213,12 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] User runtime-tested orbital purchase, vessel creation, initial 10% fuel, separate fuel debit and scenario reload; no repeated purchase debit occurred after reload.
 - [x] User runtime-tested planetary purchase: the vessel is created at the surface shipyard, receives its initial fuel reserve, and survives scenario save/reload. Landing gear remains retracted; this is an accepted limitation.
 - [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
-- [ ] Expand fleet MFD to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
+- [ ] Expand fleet MFD for OEM-purchased vessels only: show current location/flight state, operational status and available management actions.
 
-- [x] Ownership default rule: every non-empty Orbiter vessel ID not explicitly registered in `EconomicStationRegistry` is classified as player-owned; this is implemented in the portable core and exposed through the native bridge. There are no autonomous physical NPC vessels in the current design.
+- [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
-- [ ] On scenario load and vessel creation/deletion, derive and reconcile the player fleet from the live Orbiter vessel list plus the station registry; do not require manual registration of ordinary ships.
-- [ ] Apply sale/repo-session eligibility only to vessels classified as player-owned by this rule; never sell or repossess registered economic stations.
+- [ ] Reconcile OEM purchase records against live Orbiter vessels on scenario load; retain missing purchase records for recovery and display them as missing.
+- [ ] Apply fleet management and sale eligibility only to vessels present in the OEM purchase registry.
 
 - [x] Add a persistent player-owned vessel registry, separate from the general list of vessels currently present in Orbiter; purchased-vessel ownership survives scenario reloads and is reconciled against durable purchase debits.
 - [x] Add an in-game ship catalogue based on explicitly approved vessel classes that are actually installed in the user's Orbiter configuration; scan Config/Vessels, validate the class and referenced module, and apply the `shipyard_catalog.cfg` allowlist.
