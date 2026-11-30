@@ -232,6 +232,37 @@ jobs:
             OEMData/shipyard_catalog.cfg
           if-no-files-found: error
           retention-days: 14
+      - name: Publish fleet-transfer test release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/fleet-ownership-reconciliation'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne $env:GITHUB_SHA) { throw "DLL source revision mismatch: expected $env:GITHUB_SHA, got $actual" }
+          $tag = "oem-fleet-transfer-test"
+          $title = "OEM Fleet Transfer Test (pre-release)"
+          $notes = "Experimental Win32 Orbiter 2010 build for switching control between purchased OEM fleet vessels. In OEM Player Fleet MFD (key V), select a purchased vessel with Up/Down and press T or TRANSFER. A target in free flight can be selected only when it is within 100 metres of the currently focused vessel. A docked target can be selected when the currently focused vessel is docked to the same station; the target remains docked. Only purchased OEM vessels are selectable targets. This changes Orbiter focus only; it does not create, delete, undock, or move vessels. Stop Orbiter and replace OEMLandingBridge.dll. Keep OEMData and existing journals. CI verifies Win32 compilation and automated core tests, not in-simulator behavior. Runtime test cases: nearby free-flight transfer, rejection beyond 100m, two purchased vessels docked to the same station, and rejection for different stations. Source commit: $($env:GITHUB_SHA)."
+          git tag -f $tag $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "Could not point fleet test tag at build commit" }
+          git push --force origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish fleet test tag" }
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --title $title --notes $notes --target $env:GITHUB_SHA --prerelease
+            if ($LASTEXITCODE -ne 0) { throw "Could not update fleet test release metadata" }
+            gh release upload $tag OEMLandingBridge.dll --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $tag OEMLandingBridge.dll --repo $env:GITHUB_REPOSITORY --title $title --notes $notes --target $env:GITHUB_SHA --prerelease
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish fleet-transfer test DLL" }
+          $published = gh release view $tag --repo $env:GITHUB_REPOSITORY --json targetCommitish,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify fleet-transfer test release" }
+          if ($published.targetCommitish -ne $env:GITHUB_SHA) { throw "Fleet release target does not match built source commit" }
+          $asset = $published.assets | Where-Object { $_.name -eq "OEMLandingBridge.dll" } | Select-Object -First 1
+          if ($null -eq $asset -or [long]$asset.size -le 0) { throw "Published fleet-transfer DLL is missing or empty" }
+          Write-Host "Verified OEMLandingBridge.dll ($($asset.size) bytes) for commit $env:GITHUB_SHA"
       - name: Publish orbital shipyard test DLL
         if: (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || (github.event_name == 'push' && github.ref == 'refs/heads/feature/ship-purchasing')
         shell: pwsh
