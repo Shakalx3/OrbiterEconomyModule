@@ -657,8 +657,9 @@ public:
     }
 
     // Transfer control only to a purchased vessel that is physically reachable.
-    // A free-flight target must be within 100 m. If the target is docked, the
-    // focused vessel must be docked to the very same station.
+    // A free-flight target must be within 100 m. If the target is docked,
+    // the focused vessel must either be docked directly to that target or
+    // docked to the same vessel (station or ship) as the target.
     oem::Result transferControlToOwnedVessel(const std::string& targetId) {
         if (targetId.empty() || !fleet_.isOwned(targetId))
             return oem::Result::failure("FLEET_TARGET_NOT_OWNED",
@@ -697,17 +698,22 @@ public:
             }
         }
         if (targetDocked) {
-            bool sameStation = false;
+            bool connected = false;
             for (UINT i = 0; i < current->DockCount(); ++i) {
                 DOCKHANDLE dock = current->GetDockHandle(i);
-                if (dock && current->GetDockStatus(dock) == targetStation) {
-                    sameStation = true;
+                if (!dock) continue;
+                const OBJHANDLE currentPartner = current->GetDockStatus(dock);
+                // Direct ship-to-ship docking is sufficient. Otherwise both
+                // vessels must share the same docking partner, whether that
+                // partner is a station or another vessel.
+                if (currentPartner == targetHandle || currentPartner == targetStation) {
+                    connected = true;
                     break;
                 }
             }
-            if (!sameStation)
-                return oem::Result::failure("FLEET_NOT_AT_SAME_STATION",
-                    "Dock the active vessel to the same station as the target vessel before transferring control.");
+            if (!connected)
+                return oem::Result::failure("FLEET_NOT_DOCKING_CONNECTED",
+                    "Dock the active vessel to the target or its docking partner before transferring control.");
         } else {
             VECTOR3 currentPos, targetPos;
             current->GetGlobalPos(currentPos);
