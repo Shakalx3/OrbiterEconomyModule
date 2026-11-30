@@ -1543,7 +1543,7 @@ public:
             oapiGetBaseEquPos(base,&baseLng,&baseLat,&baseRadius);
             const double bodyRadius=oapiGetSize(body);
             if(!(bodyRadius>0.0)||!_finite(bodyRadius)||!_finite(baseLng)||
-               !_finite(baseLat)||!_finite(baseRadius)||fabs(baseLat)>PI*0.5)
+               !_finite(baseLat)||!_finite(baseRadius)||fabs(baseLat)>1.57079632679489661923)
                 return oem::Result::failure("SHIP_PURCHASE_SURFACE_COORDINATES","The planetary shipyard coordinates are invalid.");
             static const double directions[8][2]={
                 {1.0,0.0},{0.7071067811865476,0.7071067811865476},
@@ -1560,10 +1560,10 @@ public:
                     const double east=directions[direction][1]*offsets[ring];
                     const double candidateLat=baseLat+north/bodyRadius;
                     const double cosine=cos(baseLat);
-                    if(fabs(cosine)<1.0e-4||fabs(candidateLat)>PI*0.5)continue;
+                    if(fabs(cosine)<1.0e-4||fabs(candidateLat)>1.57079632679489661923)continue;
                     double candidateLng=baseLng+east/(bodyRadius*cosine);
-                    while(candidateLng>PI)candidateLng-=2.0*PI;
-                    while(candidateLng<-PI)candidateLng+=2.0*PI;
+                    while(candidateLng>3.14159265358979323846)candidateLng-=6.28318530717958647692;
+                    while(candidateLng<-3.14159265358979323846)candidateLng+=6.28318530717958647692;
                     VECTOR3 candidateGlobal;
                     oapiEquToGlobal(body,candidateLng,candidateLat,baseRadius,&candidateGlobal);
                     bool occupied=false;
