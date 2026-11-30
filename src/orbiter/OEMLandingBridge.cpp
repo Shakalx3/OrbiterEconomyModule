@@ -476,9 +476,10 @@ bool loadShipyardAllowlist(const std::string& path,
         "OEM_SHIPYARD_CATALOG|1\n"
         "# Only explicitly approved installed vessel classes appear in orbital or planetary shipyards.\n"
         "# Add one record per purchasable class:\n"
-        "# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1\n"
+        "# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1|Surface gear key (optional)\n"
+        "# Optional key is currently G for stock DeltaGlider; omit it for other vessel classes.\n"
         "# Example (uncomment only if this class exists in your Orbiter installation):\n"
-        "# S|DeltaGlider|Delta-Glider|250000|17|1|1\n";
+        "# S|DeltaGlider|Delta-Glider|250000|17|1|1|G\n";
     if (!createStarterFileIfMissing(path, starter, "shipyard_catalog.cfg")) {
         error = "Could not create or inspect OEMData/shipyard_catalog.cfg.";
         return false;
