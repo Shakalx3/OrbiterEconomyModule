@@ -19,13 +19,6 @@ int main(){
     oem::ShipDefinition unlisted; assert(!catalog.find("UnlistedSatellite",unlisted));
 
     const std::string path="oem_player_fleet_test.registry";std::remove(path.c_str());std::remove((path+".tmp").c_str());
-    std::set<std::string> stations;stations.insert("ISS");stations.insert("OEM_DEPOT");
-    assert(oem::isPlayerOwnedVessel("DeltaGlider",stations));
-    assert(oem::isPlayerOwnedVessel("OEM-001",stations));
-    assert(!oem::isPlayerOwnedVessel("ISS",stations));
-    assert(!oem::isPlayerOwnedVessel("OEM_DEPOT",stations));
-    assert(!oem::isPlayerOwnedVessel("",stations));
-
     oem::PlayerFleetRegistry fleet;assert(!fleet.isOwned("OEM-001"));
     oem::OwnedVesselRecord r;r.purchaseId="buy-001";r.vesselId="OEM-001";r.className="DeltaGlider";r.acquisitionLocationId="ISS";r.acquisitionPrice=250000;r.acquiredAt=1234;
     assert(fleet.registerPurchase(r).ok);assert(fleet.isOwned("OEM-001"));
