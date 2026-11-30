@@ -2045,6 +2045,81 @@ public:
         return nearest >= 0.0 && nearest <= 5000.0 ? baseId : std::string();
     }
 
+    // Resolve a fleet vessel by its own Orbiter handle, never by current focus.
+    // This is display-only: it does not change vessel state or trigger charges.
+    std::string fleetVesselLocation(const std::string& vesselId) const {
+        if (vesselId.empty()) return "Unknown";
+        char vesselName[128] = {};
+        strncpy(vesselName, vesselId.c_str(), sizeof(vesselName) - 1);
+        OBJHANDLE handle = oapiGetVesselByName(vesselName);
+        if (!handle || !oapiIsVessel(handle)) return "Not in scenario";
+        VESSEL* vessel = oapiGetVesselInterface(handle);
+        if (!vessel || !vessel->GetName() || vesselId != vessel->GetName())
+            return "Unknown";
+
+        // A docked vessel is located at its physical docking partner.
+        for (UINT i = 0; i < vessel->DockCount(); ++i) {
+            DOCKHANDLE dock = vessel->GetDockHandle(i);
+            if (!dock) continue;
+            OBJHANDLE partner = vessel->GetDockStatus(dock);
+            if (!partner || !oapiIsVessel(partner)) continue;
+            char partnerName[128] = {};
+            oapiGetObjectName(partner, partnerName, sizeof(partnerName));
+            if (partnerName[0]) {
+                const std::string prefix =
+                    economicStations_.isStation(partnerName) ||
+                    cargoServices_.isRegistered(partnerName)
+                    ? "Station: " : "Docked: ";
+                return prefix + partnerName;
+            }
+        }
+
+        const bool landed = (vessel->GetFlightStatus() & 1u) != 0 &&
+                            vessel->GroundContact();
+        if (landed) {
+            OBJHANDLE body = vessel->GetSurfaceRef();
+            if (body) {
+                double lng = 0.0, lat = 0.0, radius = 0.0;
+                if (vessel->GetEquPos(lng, lat, radius) == body) {
+                    const double bodyRadius = oapiGetSize(body);
+                    if (bodyRadius > 0.0 && _finite(bodyRadius)) {
+                        double nearest = -1.0;
+                        std::string nearestBase;
+                        const DWORD count = oapiGetBaseCount(body);
+                        for (DWORD i = 0; i < count; ++i) {
+                            OBJHANDLE base = oapiGetBaseByIndex(body, (int)i);
+                            if (!base) continue;
+                            double baseLng = 0.0, baseLat = 0.0, baseRadius = 0.0;
+                            oapiGetBaseEquPos(base, &baseLng, &baseLat, &baseRadius);
+                            const double distance = oem::surfaceDistanceMetres(
+                                lat, lng, baseLat, baseLng, bodyRadius);
+                            if (distance >= 0.0 &&
+                                (nearest < 0.0 || distance < nearest)) {
+                                char baseName[128] = {};
+                                oapiGetObjectName(base, baseName, sizeof(baseName));
+                                nearest = distance;
+                                nearestBase = baseName;
+                            }
+                        }
+                        if (nearest >= 0.0 && nearest <= 5000.0 && !nearestBase.empty())
+                            return "Landed: " + nearestBase;
+                    }
+                }
+                char bodyName[128] = {};
+                oapiGetObjectName(body, bodyName, sizeof(bodyName));
+                if (bodyName[0]) return "Surface: " + std::string(bodyName);
+            }
+        }
+
+        OBJHANDLE gravityRef = vessel->GetGravityRef();
+        if (gravityRef) {
+            char bodyName[128] = {};
+            oapiGetObjectName(gravityRef, bodyName, sizeof(bodyName));
+            if (bodyName[0]) return "Orbit: " + std::string(bodyName);
+        }
+        return "Free flight";
+    }
+
     bool resolveEconomicLocationPosition(const oem::EconomicLocation& location,
             VECTOR3& globalPosition, OBJHANDLE& bodyHandle,
             double& longitude, double& latitude, double& bodyRadius) const {
@@ -4886,7 +4961,9 @@ public:
                 const bool present=oapiGetVesselByName(name)!=0;
                 sprintf(line,"%c%-19.19s %s",i==selected_?'>':' ',r.vesselId.c_str(),present?"PRESENT":"MISSING");DrawLine(hDC,y,line);
                 sprintf(line,"  CLASS: %.34s",r.className.c_str());DrawLine(hDC,y,line);
-                sprintf(line,"  PAID: %lld CR  AT: %.22s",(long long)r.acquisitionPrice,r.acquisitionLocationId.c_str());DrawLine(hDC,y,line);
+                const std::string location = present
+                    ? g_bridge->fleetVesselLocation(r.vesselId) : "Not in scenario";
+                sprintf(line,"  LOCATION: %.26s",location.c_str());DrawLine(hDC,y,line);
             }
         }
         DrawLine(hDC,y,"UP/DOWN: select  T: transfer");
