@@ -214,6 +214,8 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] User runtime-tested planetary purchase: the vessel is created at the surface shipyard, receives its initial fuel reserve, and survives scenario save/reload. Landing gear remains retracted; this is an accepted limitation.
 - [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
 - [ ] Expand fleet MFD for OEM-purchased vessels only to show each vessel's current location; do not add remote control or remote management actions. Vessel control remains a physical focus transfer that requires the existing proximity/docking conditions.
+- [ ] Determine fleet display location from live Orbiter state (registered station/spaceport, landed body/base, docked partner, or free flight); keep each displayed line within the 35-character MFD limit.
+- [ ] Treat every non-focused owned vessel as mothballed: no fuel, maintenance, storage, or other recurring charges. Apply operating costs and maintenance only to the currently focused player vessel.
 - [x] Add physical control transfer to an OEM-purchased vessel from the fleet MFD. The target must exist in the current scenario and be recorded in the OEM purchase registry; transfer uses Orbiter focus switching without creating, deleting, or repositioning vessels.
 - [x] Require free-flight targets to be within 100 metres of the currently focused vessel.
 - [x] Allow transfer to a docked target when the focused vessel is docked directly to that target, or when both vessels share the same docking partner (station or ship); transfer never detaches either vessel.
@@ -255,7 +257,7 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Runtime-test every consolidated section in Orbiter 2010, including market transactions, mission acceptance/completion, refuelling, ship purchase, fleet transfer, and save/reload behavior.
 
 ## Phase E — fleet and company growth
-- [ ] Vessel profiles and operating costs.
+- [ ] Active-vessel operating costs and maintenance only; inactive owned vessels remain mothballed and incur no recurring costs.
 - [ ] Stock-vessel adapters, then documented third-party adapters.
 - [ ] Company levels, hiring, and fleet management.
 
