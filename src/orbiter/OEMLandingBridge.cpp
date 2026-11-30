@@ -1581,6 +1581,10 @@ public:
         if (!result.ok) return result;
 
         fleet_.removePurchase(owned.purchaseId);
+        if (maintenanceReady_) {
+            maintenance_.remove(targetId);
+            if (!maintenance_.save(maintenancePath_).ok) maintenanceReady_ = false;
+        }
         const oem::Result saved = fleet_.save(fleetPath_);
         if (!saved.ok)
             oapiWriteLog((char*)"OEM Fleet: sale committed; registry cleanup will be retried on scenario load.");
@@ -1825,6 +1829,13 @@ public:
             fleet_.save(fleetPath_);
             if(!oapiDeleteVessel(created,0))oapiWriteLog((char*)"OEM Fleet: failed to remove vessel after purchase charge refusal; startup orphan cleanup will retry.");
             return result;
+        }
+        if (maintenanceReady_) {
+            const oem::Result initialized = maintenance_.ensure(purchaseId, quote.price);
+            if (!initialized.ok || !maintenance_.save(maintenancePath_).ok) {
+                maintenanceReady_ = false;
+                oapiWriteLog((char*)"OEM Maintenance: new ship record could not be saved; restart required.");
+            }
         }
         if(hasInitialFuelQuote){
             const std::string fuelOperationId="SHIP-INITIAL-FUEL-"+purchaseId;
