@@ -215,7 +215,7 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
 - [x] Expand fleet MFD for OEM-purchased vessels only to show each vessel's current location; do not add remote control or remote management actions. Vessel control remains a physical focus transfer that requires the existing proximity/docking conditions.
 - [x] Resolve fleet display location from each vessel's own live Orbiter handle (registered station, docked partner, landed base/body, orbiting body, or free flight); keep each displayed line within the 35-character MFD limit.
-- [ ] Runtime-test location display for a vessel docked at a station, landed near a planetary base, landed away from a base, in orbit, and in free flight; verify non-focused ships report their own locations.
+- [x] Runtime-test fleet location display across the relevant vessel states; user confirmed that all location displays work correctly, including for non-focused vessels.
 - [ ] Treat every non-focused owned vessel as mothballed: no fuel, maintenance, storage, or other recurring charges. Apply operating costs and maintenance only to the currently focused player vessel.
 - [x] Add physical control transfer to an OEM-purchased vessel from the fleet MFD. The target must exist in the current scenario and be recorded in the OEM purchase registry; transfer uses Orbiter focus switching without creating, deleting, or repositioning vessels.
 - [x] Require free-flight targets to be within 100 metres of the currently focused vessel.
