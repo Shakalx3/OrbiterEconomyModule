@@ -509,8 +509,9 @@ bool loadShipyardAllowlist(const std::string& path,
         std::string field;
         while (std::getline(parser, field, '|')) fields.push_back(trimShipConfig(field));
         if (!line.empty() && line[line.size()-1] == '|') fields.push_back(std::string());
-        if (fields.size() != 7 || fields[0] != "S" || fields[1].empty() ||
-            fields[1].find("..") != std::string::npos || fields[2].empty()) {
+        if ((fields.size() != 7 && fields.size() != 8) || fields[0] != "S" || fields[1].empty() ||
+            fields[1].find("..") != std::string::npos || fields[2].empty() ||
+            (fields.size() == 8 && fields[7] != "G" && fields[7] != "-")) {
             char message[192];
             sprintf(message, "Invalid shipyard_catalog.cfg record at line %u.", lineNumber);
             error = message;
