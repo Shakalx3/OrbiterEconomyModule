@@ -20,6 +20,7 @@ struct ShipDefinition {
     double sizeMeters;
     bool orbitalDelivery;
     bool surfaceDelivery;
+    char surfaceGearKey;
     ShipDefinition();
 };
 
