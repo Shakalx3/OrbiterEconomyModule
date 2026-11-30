@@ -549,6 +549,7 @@ bool loadShipyardAllowlist(const std::string& path,
         definition.sizeMeters = size;
         definition.orbitalDelivery = fields[5] == "1";
         definition.surfaceDelivery = fields[6] == "1";
+        definition.surfaceGearKey = fields.size() == 8 && fields[7] == "G" ? 'G' : 0;
         if (allowlist.find(definition.className) != allowlist.end()) {
             char message[192];
             sprintf(message, "Duplicate ship class in shipyard_catalog.cfg at line %u.", lineNumber);
