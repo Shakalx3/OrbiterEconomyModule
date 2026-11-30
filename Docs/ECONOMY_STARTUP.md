@@ -96,10 +96,10 @@ A missing `shipyard_catalog.cfg` is created with an empty, commented template. N
 ```
 OEM_SHIPYARD_CATALOG|1
 # S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1
-S|DeltaGlider|Delta-Glider|250000|17|1|0
+S|DeltaGlider|Delta-Glider|250000|17|1|1
 ```
 
-The DeltaGlider line is an example only; uncomment it only if that exact class is installed in your Orbiter configuration. Add one `S` record for each class you actually want to sell. The class name must match the resolved Orbiter `ClassName` (or the configuration filename when `ClassName` is absent). Display name, positive price, positive size and delivery flags are explicit shop settings. Duplicate classes or malformed records disable the shipyard safely without disabling the rest of OEM. A valid empty allowlist leaves the shipyard available but displays no purchasable classes.
+The DeltaGlider line is an example only; enable it only if that exact class is installed in your Orbiter configuration. The final two values enable orbital and planetary-surface delivery respectively; use `1|1` to offer the class at both types of shipyard. Add one `S` record for each class you actually want to sell. The class name must match the resolved Orbiter `ClassName` (or the configuration filename when `ClassName` is absent). Display name, positive price, positive size and delivery flags are explicit shop settings. Duplicate classes or malformed records disable the shipyard safely without disabling the rest of OEM. A valid empty allowlist leaves the shipyard available but displays no purchasable classes.
 
 Orbital and planetary-surface delivery are supported. The MFD filters the catalogue using the current location: orbital-enabled classes are shown at registered orbital stations, and surface-enabled classes are shown at registered planetary spaceports. A class may support either or both modes. Surface delivery creates the vessel in a landed state at a collision-checked position near the registered base; if no safe nearby position is available, the purchase is refused before any debit. Prices and delivery rules come from the allowlist rather than being inferred from vessel mass or fuel capacity.
 
