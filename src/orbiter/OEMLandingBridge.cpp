@@ -4958,7 +4958,18 @@ public:
         return 0;
     }
 private:
-    void DrawLine(HDC hDC,int&y,const char*text){TextOutA(hDC,4,y,text,(int)strlen(text));y+=(int)ch;}
+    void DrawLine(HDC hDC,int&y,const char*text){
+        std::string remaining=text?text:"";
+        while(remaining.size()>35){
+            std::size_t cut=remaining.rfind(' ',35);
+            if(cut==std::string::npos||cut==0)cut=35;
+            TextOutA(hDC,4,y,remaining.c_str(),(int)cut);
+            y+=(int)ch;
+            remaining.erase(0,cut);
+            while(!remaining.empty()&&remaining[0]==' ')remaining.erase(0,1);
+        }
+        if(!remaining.empty()){TextOutA(hDC,4,y,remaining.c_str(),(int)remaining.size());y+=(int)ch;}
+    }
     std::size_t page_;
     std::size_t selected_;
     std::string status_;
