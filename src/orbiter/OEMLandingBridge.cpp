@@ -1599,6 +1599,12 @@ public:
             oapiDeleteVessel(created,0);
             return oem::Result::failure("SHIP_PURCHASE_INTERFACE","Orbiter created the vessel but its interface is unavailable.");
         }
+        if(deliveryKind==oem::SHIP_DELIVERY_SURFACE && selectedDefinition.surfaceGearKey=='G'){
+            const int keyDown=purchasedVessel->SendBufferedKey(OAPI_KEY_G,true);
+            purchasedVessel->SendBufferedKey(OAPI_KEY_G,false);
+            if(!keyDown)
+                oapiWriteLog((char*)"OEM Shipyard: configured landing-gear key was not consumed by the new vessel.");
+        }
         std::vector<oem::PropellantResourceState> initialFuelBefore;
         oem::PropellantQuote initialFuelQuote;
         bool hasInitialFuelQuote=false;
