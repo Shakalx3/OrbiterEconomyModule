@@ -745,12 +745,14 @@ public:
 
     oem::Result resolvePropellantContext(const std::string& vesselId,
             oem::PropellantPriceContext& context, std::string& displayLocation) const {
-        OBJHANDLE focus = oapiGetFocusObject();
-        if (!focus || !oapiIsVessel(focus))
-            return oem::Result::failure("PROPELLANT_NO_FOCUS", "No focused vessel is available.");
-        VESSEL* vessel = oapiGetVesselInterface(focus);
+        char vesselName[128] = {};
+        strncpy(vesselName, vesselId.c_str(), sizeof(vesselName) - 1);
+        OBJHANDLE vesselHandle = oapiGetVesselByName(vesselName);
+        if (!vesselHandle || !oapiIsVessel(vesselHandle))
+            return oem::Result::failure("PROPELLANT_VESSEL_MISSING", "The requested vessel is not present in the scenario.");
+        VESSEL* vessel = oapiGetVesselInterface(vesselHandle);
         if (!vessel || !vessel->GetName() || vesselId != vessel->GetName())
-            return oem::Result::failure("PROPELLANT_VESSEL_MISMATCH", "Refuelling requires the focused vessel.");
+            return oem::Result::failure("PROPELLANT_VESSEL_MISMATCH", "Could not access the requested vessel.");
 
         for (UINT i = 0; i < vessel->DockCount(); ++i) {
             DOCKHANDLE dock = vessel->GetDockHandle(i);
@@ -1513,6 +1515,79 @@ public:
         return result;
     }
 
+    oem::Result sellOwnedVessel(const std::string& targetId, oem::Credits& proceedsOut) {
+        proceedsOut = 0;
+        if (!economyReady_ || !journalReady_ || economyJournalPath_.empty() || fleetPath_.empty())
+            return oem::Result::failure("SHIP_SALE_UNAVAILABLE", "Economy or fleet registry is unavailable.");
+        oem::OwnedVesselRecord owned;
+        if (!fleet_.findByVessel(targetId, owned))
+            return oem::Result::failure("SHIP_SALE_NOT_OWNED", "Only OEM-purchased vessels can be sold.");
+        OBJHANDLE focus = oapiGetFocusObject();
+        if (!focus || !oapiIsVessel(focus))
+            return oem::Result::failure("SHIP_SALE_NO_FOCUS", "Keep another vessel under player control.");
+        char focusedName[128] = {};
+        oapiGetObjectName(focus, focusedName, sizeof(focusedName));
+        if (targetId == focusedName)
+            return oem::Result::failure("SHIP_SALE_ACTIVE", "Switch to another vessel before selling this one.");
+        char targetName[128] = {};
+        strncpy(targetName, targetId.c_str(), sizeof(targetName) - 1);
+        OBJHANDLE targetHandle = oapiGetVesselByName(targetName);
+        if (!targetHandle || !oapiIsVessel(targetHandle))
+            return oem::Result::failure("SHIP_SALE_MISSING", "The selected vessel is not present in this scenario.");
+        if (pendingFocusTarget_ == targetId)
+            return oem::Result::failure("SHIP_SALE_TRANSFER_PENDING", "Wait for the pending control transfer to finish.");
+
+        ensureCargoManifest(targetId);
+        std::map<std::string, oem::CargoManifest>::const_iterator manifest = cargoManifests_.find(targetId);
+        if (manifest == cargoManifests_.end())
+            return oem::Result::failure("SHIP_SALE_MANIFEST", "Could not verify the vessel cargo manifest.");
+        for (std::size_t i = 0; i < manifest->second.lines().size(); ++i) {
+            if (manifest->second.lines()[i].quantity > 0)
+                return oem::Result::failure("SHIP_SALE_CARGO", "Unload all cargo before selling this vessel.");
+        }
+        const std::vector<oem::DeliveryContract>& contracts = contractBook_.contracts();
+        for (std::size_t i = 0; i < contracts.size(); ++i) {
+            if (contracts[i].vesselId == targetId &&
+                (contracts[i].status == oem::CONTRACT_ACCEPTED || contracts[i].status == oem::CONTRACT_COMPLETED))
+                return oem::Result::failure("SHIP_SALE_CONTRACT", "Complete or cancel this vessel's contract first.");
+        }
+        const std::vector<oem::MissionObjectiveContract>& missions = objectiveBook_.missions();
+        for (std::size_t i = 0; i < missions.size(); ++i) {
+            if (missions[i].objective.vesselId == targetId &&
+                missions[i].status == oem::MISSION_OBJECTIVE_ACCEPTED)
+                return oem::Result::failure("SHIP_SALE_MISSION", "Cancel this vessel's active mission first.");
+        }
+
+        oem::PropellantPriceContext locationContext;
+        std::string displayLocation;
+        const oem::Result locationResult = resolvePropellantContext(targetId, locationContext, displayLocation);
+        if (!locationResult.ok)
+            return oem::Result::failure("SHIP_SALE_LOCATION",
+                "Bring the vessel to a registered orbital station or planetary spaceport.");
+        oem::Credits proceeds = 0;
+        oem::Result result = oem::calculateShipSaleProceeds(owned.acquisitionPrice, proceeds);
+        if (!result.ok) return result;
+        result = economyJournalStore_.creditShipSale(economyJournalPath_, owned.purchaseId,
+            owned.vesselId, "company", proceeds, currentSimulationTime_, ledger_);
+        if (!result.ok) return result;
+
+        fleet_.removePurchase(owned.purchaseId);
+        const oem::Result saved = fleet_.save(fleetPath_);
+        if (!saved.ok)
+            oapiWriteLog((char*)"OEM Fleet: sale committed; registry cleanup will be retried on scenario load.");
+        const bool deleted = oapiDeleteVessel(targetHandle, 0) != 0;
+        if (!deleted)
+            oapiWriteLog((char*)"OEM Fleet: sold vessel removal deferred until scenario recovery.");
+        cargoManifests_.erase(targetId);
+        cargoManifestLoadAttempted_.erase(targetId);
+        proceedsOut = proceeds;
+        char log[256];
+        sprintf(log, "OEM Fleet: vessel sold id=%s proceeds=%lld location=%s",
+            targetId.c_str(), (long long)proceeds, displayLocation.c_str());
+        oapiWriteLog(log);
+        return oem::Result::success();
+    }
+
     oem::Result performShipPurchase(const std::string& focusedVesselId,
                                     const std::string& className,
                                     std::string& createdVesselName) {
@@ -1929,9 +2004,11 @@ public:
     std::string currentMarketLocation(const std::string& vesselId) const {
         const std::string docked = dockedCargoService(vesselId);
         if (!docked.empty()) return docked;
-        OBJHANDLE focus = oapiGetFocusObject();
-        if (!focus || !oapiIsVessel(focus)) return std::string();
-        VESSEL *vessel = oapiGetVesselInterface(focus);
+        char vesselName[128] = {};
+        strncpy(vesselName, vesselId.c_str(), sizeof(vesselName) - 1);
+        OBJHANDLE vesselHandle = oapiGetVesselByName(vesselName);
+        if (!vesselHandle || !oapiIsVessel(vesselHandle)) return std::string();
+        VESSEL *vessel = oapiGetVesselInterface(vesselHandle);
         if (!vessel || !vessel->GetName() || vesselId != vessel->GetName() ||
             !(vessel->GetFlightStatus() & 1u) || !vessel->GroundContact())
             return std::string();
