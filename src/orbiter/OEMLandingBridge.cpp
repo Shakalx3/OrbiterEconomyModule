@@ -1642,19 +1642,38 @@ public:
                     return oem::Result::failure("SHIP_INITIAL_FUEL_COMMIT_PENDING",
                         "The ship and fuel are paid; the fuel transaction marker will be recovered on restart.");
                 }
-            }else{
-                if(fuelAction==oem::PROPELLANT_RECOVERY_ROLLBACK_PARTIAL){
-                    for(DWORD i=0;i<purchasedVessel->GetPropellantCount()&&i<fuelRollback.size();++i){
-                        PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
-                        if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback requires recovery.");}
-                        purchasedVessel->SetPropellantMass(resource,fuelRollback[i]);
-                    }
+            }else if(fuelAction==oem::PROPELLANT_RECOVERY_ROLLBACK_PARTIAL){
+                for(DWORD i=0;i<purchasedVessel->GetPropellantCount()&&i<fuelRollback.size();++i){
+                    PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                    if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback requires recovery.");}
+                    purchasedVessel->SetPropellantMass(resource,fuelRollback[i]);
+                }
+                std::vector<oem::PropellantResourceState> restoredFuel;
+                for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                    PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                    if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback verification requires recovery.");}
+                    restoredFuel.push_back(oem::PropellantResourceState(
+                        purchasedVessel->GetPropellantMass(resource),purchasedVessel->GetPropellantMaxMass(resource)));
+                }
+                if(oem::classifyPropellantRecovery(fuelTransaction,restoredFuel,fuelRollback)!=oem::PROPELLANT_RECOVERY_ABORT_UNCHANGED){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback could not be verified; recovery is required.");
                 }
                 result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
                     fuelOperationId,oem::PROPELLANT_TX_ABORTED);
                 if(!result.ok)propellantRecoveryReady_=false;
                 return oem::Result::failure("SHIP_INITIAL_FUEL_WRITE",
-                    "The ship was purchased, but Orbiter did not accept the complete initial fuel load.");
+                    "The ship was purchased, but Orbiter did not accept the complete initial fuel load; partial fuel was rolled back.");
+            }else if(fuelAction==oem::PROPELLANT_RECOVERY_ABORT_UNCHANGED){
+                result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
+                    fuelOperationId,oem::PROPELLANT_TX_ABORTED);
+                if(!result.ok)propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_WRITE",
+                    "The ship was purchased, but Orbiter did not apply the initial fuel load.");
+            }else{
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_CONFLICT",
+                    "The ship was purchased, but its tank values conflict with the prepared fuel transaction; no automatic correction was attempted.");
             }
             char fuelLog[256];
             sprintf(fuelLog,"OEM SHIP INITIAL FUEL: vessel=%s mass=%.3f kg cost=%lld cr",
