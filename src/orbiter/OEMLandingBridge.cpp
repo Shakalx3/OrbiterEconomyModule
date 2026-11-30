@@ -4916,25 +4916,19 @@ public:
             return true;
         }
         if(key=='S'||key=='s'){
+            if(!pendingSaleId_.empty()){
+                return confirmPendingSale();
+            }
             const std::vector<oem::OwnedVesselRecord>& ships=g_bridge->playerFleet().vessels();
             if(selected_>=ships.size())return true;
             oem::Credits proceeds=0;
             const oem::Result quote=oem::calculateShipSaleProceeds(ships[selected_].acquisitionPrice,proceeds);
             if(!quote.ok){status_=quote.message;return true;}
             pendingSaleId_=ships[selected_].vesselId;
-            char message[128];sprintf(message,"Sell for %lld CR? Press Y.",(long long)proceeds);
+            char message[128];sprintf(message,"Sell for %lld CR? Press Y or SELL.",(long long)proceeds);
             status_=message;return true;
         }
-        if(key=='Y'||key=='y'){
-            if(pendingSaleId_.empty()){status_="Prepare a sale with S first.";return true;}
-            oem::Credits proceeds=0;
-            const std::string saleId=pendingSaleId_;
-            const oem::Result sold=g_bridge->sellOwnedVessel(saleId,proceeds);
-            pendingSaleId_.clear();
-            if(sold.ok){char message[128];sprintf(message,"Sold: +%lld CR",(long long)proceeds);status_=message;selected_=0;page_=0;}
-            else status_=sold.message;
-            return true;
-        }
+        if(key=='Y'||key=='y')return confirmPendingSale();
         return false;
     }
     bool ConsumeButton(int bt,int event) override {
@@ -4943,21 +4937,32 @@ public:
         if(bt==1)return ConsumeKeyBuffered(OAPI_KEY_DOWN);
         if(bt==2)return ConsumeKeyBuffered('T');
         if(bt==3)return ConsumeKeyBuffered('S');
+        if(bt==4)return ConsumeKeyBuffered('Y');
         return false;
     }
     char* ButtonLabel(int bt) override {
-        static char* labels[4]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER",(char*)"SELL"};
-        return bt>=0&&bt<4?labels[bt]:0;
+        static char* labels[5]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER",(char*)"SELL",(char*)"CONFIRM"};
+        return bt>=0&&bt<5?labels[bt]:0;
     }
     int ButtonMenu(const MFDBUTTONMENU**menu)const override {
-        static const MFDBUTTONMENU items[4]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'},{"Prepare vessel sale",0,'S'}};
-        if(menu)*menu=items;return 4;
+        static const MFDBUTTONMENU items[5]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'},{"Prepare vessel sale",0,'S'},{"Confirm vessel sale",0,'Y'}};
+        if(menu)*menu=items;return 5;
     }
     static int MsgProc(UINT msg,UINT mfd,WPARAM wparam,LPARAM lparam){
         if(msg==OAPI_MSG_MFD_OPENEDEX&&g_bridge){MFDMODEOPENSPEC*spec=(MFDMODEOPENSPEC*)wparam;return (int)(new OEMFleetMFD(spec->w,spec->h,(VESSEL*)lparam));}
         return 0;
     }
 private:
+    bool confirmPendingSale(){
+        if(pendingSaleId_.empty()){status_="Prepare a sale with S first.";return true;}
+        oem::Credits proceeds=0;
+        const std::string saleId=pendingSaleId_;
+        const oem::Result sold=g_bridge->sellOwnedVessel(saleId,proceeds);
+        pendingSaleId_.clear();
+        if(sold.ok){char message[128];sprintf(message,"Sold: +%lld CR",(long long)proceeds);status_=message;selected_=0;page_=0;}
+        else status_=sold.message;
+        return true;
+    }
     void DrawLine(HDC hDC,int&y,const char*text){
         std::string remaining=text?text:"";
         while(remaining.size()>35){
