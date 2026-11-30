@@ -1519,6 +1519,45 @@ public:
         OBJHANDLE created=oapiCreateVesselEx(vesselName,quote.className.c_str(),&spawn);
         if(!created)
             return oem::Result::failure("SHIP_PURCHASE_CREATE","Orbiter could not instantiate the selected installed vessel class.");
+        VESSEL* purchasedVessel=oapiGetVesselInterface(created);
+        if(!purchasedVessel){
+            oapiDeleteVessel(created,0);
+            return oem::Result::failure("SHIP_PURCHASE_INTERFACE","Orbiter created the vessel but its interface is unavailable.");
+        }
+        std::vector<oem::PropellantResourceState> initialFuelBefore;
+        oem::PropellantQuote initialFuelQuote;
+        bool hasInitialFuelQuote=false;
+        const DWORD initialFuelCount=purchasedVessel->GetPropellantCount();
+        for(DWORD i=0;i<initialFuelCount;++i){
+            PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+            if(!resource){
+                oapiDeleteVessel(created,0);
+                return oem::Result::failure("SHIP_PURCHASE_FUEL_HANDLE","Orbiter returned an invalid fuel tank on the new vessel.");
+            }
+            const double mass=purchasedVessel->GetPropellantMass(resource);
+            const double capacity=purchasedVessel->GetPropellantMaxMass(resource);
+            if(!_finite(mass)||!_finite(capacity)||mass<0.0||capacity<0.0||mass>capacity){
+                oapiDeleteVessel(created,0);
+                return oem::Result::failure("SHIP_PURCHASE_FUEL_STATE","The new vessel has an invalid propellant tank state.");
+            }
+            initialFuelBefore.push_back(oem::PropellantResourceState(mass,capacity));
+        }
+        if(!initialFuelBefore.empty()){
+            oem::PropellantTotals fuelTotals;
+            result=oem::inspectPropellantResources(initialFuelBefore,fuelTotals);
+            if(!result.ok){oapiDeleteVessel(created,0);return result;}
+            const double initialFuelMass=fuelTotals.capacityKg*0.10;
+            if(initialFuelMass>1.0e-9){
+                double fuelUnitPrice=0.0;
+                result=resolvePropellantUnitPrice(locationContext,fuelUnitPrice);
+                if(!result.ok){oapiDeleteVessel(created,0);return result;}
+                result=oem::createPropellantQuote(initialFuelBefore,
+                    "QUOTE-SHIP-INITIAL-FUEL-"+purchaseId,locationContext,
+                    initialFuelMass,fuelUnitPrice,balance-quote.price,initialFuelQuote);
+                if(!result.ok){oapiDeleteVessel(created,0);return result;}
+                hasInitialFuelQuote=true;
+            }
+        }
         oem::OwnedVesselRecord owned;
         owned.purchaseId=purchaseId;owned.vesselId=purchaseId;owned.className=quote.className;
         owned.acquisitionLocationId=quote.locationId;owned.acquisitionPrice=quote.price;
@@ -1541,6 +1580,87 @@ public:
             fleet_.save(fleetPath_);
             if(!oapiDeleteVessel(created,0))oapiWriteLog((char*)"OEM Fleet: failed to remove vessel after purchase charge refusal; startup orphan cleanup will retry.");
             return result;
+        }
+        if(hasInitialFuelQuote){
+            const std::string fuelOperationId="SHIP-INITIAL-FUEL-"+purchaseId;
+            oem::PropellantTransaction fuelTransaction;
+            result=oem::createPreparedPropellantTransaction(fuelOperationId,purchaseId,
+                initialFuelBefore,initialFuelQuote,fuelTransaction,currentSimulationTime_);
+            if(!result.ok){
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_PREPARE",
+                    "The ship was purchased, but its initial fuel transaction could not be prepared: "+result.message);
+            }
+            result=propellantTransactionJournal_.prepare(propellantTransactionJournalPath_,fuelTransaction);
+            if(!result.ok){
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_JOURNAL",
+                    "The ship was purchased, but its initial fuel intent could not be saved: "+result.message);
+            }
+            std::vector<oem::PropellantResourceState> immediateFuel;
+            for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_HANDLE","Initial fuel is pending recovery because a tank handle became unavailable.");}
+                immediateFuel.push_back(oem::PropellantResourceState(
+                    purchasedVessel->GetPropellantMass(resource),purchasedVessel->GetPropellantMaxMass(resource)));
+            }
+            std::vector<double> fuelRollback;
+            if(oem::classifyPropellantRecovery(fuelTransaction,immediateFuel,fuelRollback)!=oem::PROPELLANT_RECOVERY_ABORT_UNCHANGED){
+                propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_CHANGED","Initial fuel is pending recovery because the new ship's tank state changed unexpectedly.");
+            }
+            for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                if(!resource||i>=initialFuelQuote.fillPlan.targetMassKg.size()){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_HANDLE","Initial fuel is pending recovery because the tank list changed.");
+                }
+                purchasedVessel->SetPropellantMass(resource,initialFuelQuote.fillPlan.targetMassKg[i]);
+            }
+            std::vector<oem::PropellantResourceState> filledFuel;
+            for(DWORD i=0;i<purchasedVessel->GetPropellantCount();++i){
+                PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_VERIFY","Initial fuel is pending recovery because Orbiter could not verify the filled tanks.");}
+                filledFuel.push_back(oem::PropellantResourceState(
+                    purchasedVessel->GetPropellantMass(resource),purchasedVessel->GetPropellantMaxMass(resource)));
+            }
+            const oem::PropellantRecoveryAction fuelAction=
+                oem::classifyPropellantRecovery(fuelTransaction,filledFuel,fuelRollback);
+            if(fuelAction==oem::PROPELLANT_RECOVERY_FINALIZE_CHARGE){
+                result=economyJournalStore_.chargePropellant(economyJournalPath_,
+                    fuelOperationId,"company",initialFuelQuote.totalCostCredits,
+                    currentSimulationTime_,ledger_);
+                if(!result.ok){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_CHARGE_PENDING",
+                        "The ship and its initial fuel are physically delivered; fuel payment is pending journal recovery.");
+                }
+                result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
+                    fuelOperationId,oem::PROPELLANT_TX_COMMITTED);
+                if(!result.ok){
+                    propellantRecoveryReady_=false;
+                    return oem::Result::failure("SHIP_INITIAL_FUEL_COMMIT_PENDING",
+                        "The ship and fuel are paid; the fuel transaction marker will be recovered on restart.");
+                }
+            }else{
+                if(fuelAction==oem::PROPELLANT_RECOVERY_ROLLBACK_PARTIAL){
+                    for(DWORD i=0;i<purchasedVessel->GetPropellantCount()&&i<fuelRollback.size();++i){
+                        PROPELLANT_HANDLE resource=purchasedVessel->GetPropellantHandleByIndex(i);
+                        if(!resource){propellantRecoveryReady_=false;return oem::Result::failure("SHIP_INITIAL_FUEL_ROLLBACK","Initial fuel rollback requires recovery.");}
+                        purchasedVessel->SetPropellantMass(resource,fuelRollback[i]);
+                    }
+                }
+                result=propellantTransactionJournal_.setTerminalState(propellantTransactionJournalPath_,
+                    fuelOperationId,oem::PROPELLANT_TX_ABORTED);
+                if(!result.ok)propellantRecoveryReady_=false;
+                return oem::Result::failure("SHIP_INITIAL_FUEL_WRITE",
+                    "The ship was purchased, but Orbiter did not accept the complete initial fuel load.");
+            }
+            char fuelLog[256];
+            sprintf(fuelLog,"OEM SHIP INITIAL FUEL: vessel=%s mass=%.3f kg cost=%lld cr",
+                purchaseId.c_str(),initialFuelQuote.requestedMassKg,
+                (long long)initialFuelQuote.totalCostCredits);
+            oapiWriteLog(fuelLog);
         }
         createdVesselName=purchaseId;
         char log[256];sprintf(log,"OEM SHIP PURCHASE: vessel=%s class=%s price=%lld location=%s",
