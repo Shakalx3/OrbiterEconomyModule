@@ -4144,7 +4144,7 @@ private:
                 maintenanceFleet[i].vesselId, maintenanceFleet[i].acquisitionPrice);
             if (!ensured.ok) { maintenanceReady_ = false; return false; }
         }
-        if (!maintenance_.save(maintenancePath_)) { maintenanceReady_ = false; return false; }
+        if (!maintenance_.save(maintenancePath_).ok) { maintenanceReady_ = false; return false; }
         oapiWriteLog((char*)"OEM Maintenance: vessel condition records loaded.");
 
 
@@ -5073,6 +5073,17 @@ public:
         DrawLine(hDC,y,"UP/DOWN: select  T: transfer");
         DrawLine(hDC,y,"S: prepare sale  Y: confirm");
         DrawLine(hDC,y,"Sale returns 70% of purchase");
+        if(!ships.empty() && selected_<ships.size()) {
+            unsigned int condition=10000; unsigned long long flightSeconds=0;
+            if(g_bridge->maintenanceStatus(ships[selected_].vesselId,condition,flightSeconds)) {
+                char serviceLine[96];
+                sprintf(serviceLine,"CONDITION: %u.%02u%%",condition/100,(condition%100));
+                DrawLine(hDC,y,serviceLine);
+                sprintf(serviceLine,"FLIGHT TIME: %llu h",flightSeconds/3600);
+                DrawLine(hDC,y,serviceLine);
+            } else DrawLine(hDC,y,"CONDITION: unavailable");
+        }
+        DrawLine(hDC,y,"R: repair active vessel at base");
         if(!status_.empty())DrawLine(hDC,y,status_.c_str());
     }
     bool ConsumeKeyBuffered(DWORD key) override {
@@ -5110,6 +5121,15 @@ public:
             status_=message;return true;
         }
         if(key=='Y'||key=='y')return confirmPendingSale();
+        if(key=='R'||key=='r') {
+            const std::vector<oem::OwnedVesselRecord>& ships=g_bridge->playerFleet().vessels();
+            if(selected_>=ships.size())return true;
+            oem::Credits cost=0;
+            const oem::Result repaired=g_bridge->repairOwnedVessel(ships[selected_].vesselId,cost);
+            if(repaired.ok) { char message[96]; sprintf(message,"Repaired: -%lld CR",(long long)cost); status_=message; }
+            else status_=repaired.message;
+            return true;
+        }
         return false;
     }
     bool ConsumeButton(int bt,int event) override {
@@ -5119,15 +5139,16 @@ public:
         if(bt==2)return ConsumeKeyBuffered('T');
         if(bt==3)return ConsumeKeyBuffered('S');
         if(bt==4)return ConsumeKeyBuffered('Y');
+        if(bt==5)return ConsumeKeyBuffered('R');
         return false;
     }
     char* ButtonLabel(int bt) override {
-        static char* labels[5]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER",(char*)"SELL",(char*)"CONFIRM"};
-        return bt>=0&&bt<5?labels[bt]:0;
+        static char* labels[6]={(char*)"UP",(char*)"DOWN",(char*)"TRANSFER",(char*)"SELL",(char*)"CONFIRM",(char*)"REPAIR"};
+        return bt>=0&&bt<6?labels[bt]:0;
     }
     int ButtonMenu(const MFDBUTTONMENU**menu)const override {
-        static const MFDBUTTONMENU items[5]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'},{"Prepare vessel sale",0,'S'},{"Confirm vessel sale",0,'Y'}};
-        if(menu)*menu=items;return 5;
+        static const MFDBUTTONMENU items[6]={{"Previous vessel",0,'U'},{"Next vessel",0,'D'},{"Transfer control",0,'T'},{"Prepare vessel sale",0,'S'},{"Confirm vessel sale",0,'Y'},{"Repair active vessel at service location",0,'R'}};
+        if(menu)*menu=items;return 6;
     }
     static int MsgProc(UINT msg,UINT mfd,WPARAM wparam,LPARAM lparam){
         if(msg==OAPI_MSG_MFD_OPENEDEX&&g_bridge){MFDMODEOPENSPEC*spec=(MFDMODEOPENSPEC*)wparam;return (int)(new OEMFleetMFD(spec->w,spec->h,(VESSEL*)lparam));}
