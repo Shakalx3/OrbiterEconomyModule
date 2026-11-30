@@ -3,6 +3,7 @@
 
 #include "Types.h"
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,11 @@ struct OwnedVesselRecord {
     Credits acquisitionPrice;
     SimulationSeconds acquiredAt;
 };
+
+// Current Orbiter vessels are player-owned by default unless explicitly registered as economic stations.
+// The purchased-vessel registry remains a separate persistent record of acquisition history.
+bool isPlayerOwnedVessel(const std::string& vesselId,
+                         const std::set<std::string>& registeredEconomicStations);
 
 class PlayerFleetRegistry {
 public:
