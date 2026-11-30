@@ -745,6 +745,14 @@ public:
 
     oem::Result resolvePropellantContext(const std::string& vesselId,
             oem::PropellantPriceContext& context, std::string& displayLocation) const {
+        if (!isFocusedVessel(vesselId))
+            return oem::Result::failure("PROPELLANT_VESSEL_MISMATCH",
+                "Refuelling requires the currently focused vessel.");
+        return resolvePropellantContextForVessel(vesselId, context, displayLocation);
+    }
+
+    oem::Result resolvePropellantContextForVessel(const std::string& vesselId,
+            oem::PropellantPriceContext& context, std::string& displayLocation) const {
         char vesselName[128] = {};
         strncpy(vesselName, vesselId.c_str(), sizeof(vesselName) - 1);
         OBJHANDLE vesselHandle = oapiGetVesselByName(vesselName);
@@ -1560,7 +1568,7 @@ public:
 
         oem::PropellantPriceContext locationContext;
         std::string displayLocation;
-        const oem::Result locationResult = resolvePropellantContext(targetId, locationContext, displayLocation);
+        const oem::Result locationResult = resolvePropellantContextForVessel(targetId, locationContext, displayLocation);
         if (!locationResult.ok)
             return oem::Result::failure("SHIP_SALE_LOCATION",
                 "Bring the vessel to a registered orbital station or planetary spaceport.");
