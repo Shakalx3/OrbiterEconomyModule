@@ -207,6 +207,8 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] Deliver an initial fuel reserve equal to 10% of actual combined tank capacity; charge it separately using the existing location/body-specific propellant pricing and durable propellant transaction journal.
 - [x] Persist ownership before charging through the existing version-1 durable debit record; startup reconciliation removes uncharged purchase intents and orphaned OEMBUY vessels.
 - [x] Add configurable class-specific prices and orbital/surface delivery rules through the shipyard allowlist.
+- [x] Add optional per-class surface gear key handling; the stock DeltaGlider catalogue entry sends its G key to deploy landing gear after planetary creation.
+- [ ] User runtime-test automatic landing-gear deployment and confirm the new vessel settles correctly on its landing gear; CI cannot verify vessel-specific in-simulator key handling.
 - [x] Initial fleet MFD shows purchased vessels, presence/missing status, class, acquisition price and acquisition location.
 - [x] User runtime-tested orbital purchase, vessel creation, initial 10% fuel, separate fuel debit and scenario reload; no repeated purchase debit occurred after reload.
 - [ ] User runtime-test planetary purchase: landed state, terrain contact, safe spacing from existing vessels, fuel reserve and scenario save/reload.
