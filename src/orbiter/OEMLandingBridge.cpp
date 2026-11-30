@@ -1599,6 +1599,7 @@ public:
             oapiDeleteVessel(created,0);
             return oem::Result::failure("SHIP_PURCHASE_INTERFACE","Orbiter created the vessel but its interface is unavailable.");
         }
+        // The stock DeltaGlider handles G as its landing-gear toggle.
         if(deliveryKind==oem::SHIP_DELIVERY_SURFACE && selectedDefinition.surfaceGearKey=='G'){
             const int keyDown=purchasedVessel->SendBufferedKey(OAPI_KEY_G,true);
             purchasedVessel->SendBufferedKey(OAPI_KEY_G,false);
