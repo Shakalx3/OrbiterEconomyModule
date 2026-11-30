@@ -234,6 +234,17 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] Add the initial OEM Player Fleet MFD showing purchased ships, presence/missing status, class, acquisition price and acquisition location.
 - [x] Treat SDK vessel creation as creation of an instance of an already installed vessel class, not arbitrary generation of a new spacecraft design.
 
+### Unified OEM in-game interface — planned
+
+- [ ] Replace the collection of separate OEM MFD screens with one unified OEM interface, so the player does not have to switch Orbiter MFD modes to reach routine functions.
+- [ ] Bring the existing functions into one consistent shell with an in-interface section/navigation system: overview/dashboard, market and cargo, contracts and independent missions, refuelling, shipyard and fleet, flight log/cargo manifest, and economic administration.
+- [ ] Preserve the existing business logic, persistence, permissions, and transaction-confirmation safeguards while consolidating presentation and input handling; this is a UI integration, not a rewrite of the underlying systems.
+- [ ] Provide a persistent overview with key company/fleet/location information and clear status/notifications, while keeping detailed screens one or two navigation actions away.
+- [ ] Standardize controls and selection behavior across sections, including keyboard/MFD button navigation, paging, back navigation, and contextual actions; avoid conflicting key assignments between modules.
+- [ ] Keep the interface usable within Orbiter's MFD dimensions: adaptive text layout, concise summaries, predictable paging, and no reliance on multiple simultaneously open MFDs.
+- [ ] Add a migration/compatibility pass so existing individual MFD entry points can remain available temporarily during development, then retire redundant registrations only after the unified interface has equivalent coverage.
+- [ ] Runtime-test every consolidated section in Orbiter 2010, including market transactions, mission acceptance/completion, refuelling, ship purchase, fleet transfer, and save/reload behavior.
+
 ## Phase E — fleet and company growth
 - [ ] Vessel profiles and operating costs.
 - [ ] Stock-vessel adapters, then documented third-party adapters.
