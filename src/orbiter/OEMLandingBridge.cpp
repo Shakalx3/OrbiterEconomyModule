@@ -1441,9 +1441,11 @@ public:
         oem::PropellantPriceContext locationContext;
         std::string displayLocation;
         oem::Result result=resolvePropellantContext(focusedVesselId,locationContext,displayLocation);
-        if(!result.ok)return oem::Result::failure("SHIP_PURCHASE_LOCATION", "Dock to a registered orbital economic station before purchasing a vessel.");
-        if(locationContext.locationKind!=oem::PROPELLANT_LOCATION_ORBITAL_STATION)
-            return oem::Result::failure("SHIP_PURCHASE_LOCATION","The first shipyard implementation supports registered orbital stations only.");
+        if(!result.ok)return oem::Result::failure("SHIP_PURCHASE_LOCATION",
+            "Dock to a registered orbital station or land within the service radius of a registered planetary spaceport.");
+        if(locationContext.locationKind!=oem::PROPELLANT_LOCATION_ORBITAL_STATION&&
+           locationContext.locationKind!=oem::PROPELLANT_LOCATION_PLANETARY_SPACEPORT)
+            return oem::Result::failure("SHIP_PURCHASE_LOCATION","The current shipyard location does not support vessel delivery.");
         oem::Credits balance=0;
         if(!ledger_.getBalance("company",balance))
             return oem::Result::failure("SHIP_PURCHASE_ACCOUNT","Company account is unavailable.");
