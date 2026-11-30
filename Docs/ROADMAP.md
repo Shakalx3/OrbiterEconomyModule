@@ -215,7 +215,7 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
 - [ ] Expand fleet MFD to show current location/flight state, sale eligibility and all vessels classified as player-owned by the default rule.
 
-- [ ] Ownership default rule: every Orbiter vessel not explicitly registered in `EconomicStationRegistry` is presumed to be player-owned; there are no autonomous physical NPC vessels in the current design.
+- [x] Ownership default rule: every non-empty Orbiter vessel ID not explicitly registered in `EconomicStationRegistry` is classified as player-owned; this is implemented in the portable core and exposed through the native bridge. There are no autonomous physical NPC vessels in the current design.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
 - [ ] On scenario load and vessel creation/deletion, derive and reconcile the player fleet from the live Orbiter vessel list plus the station registry; do not require manual registration of ordinary ships.
 - [ ] Apply sale/repo-session eligibility only to vessels classified as player-owned by this rule; never sell or repossess registered economic stations.
