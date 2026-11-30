@@ -216,8 +216,8 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [ ] Expand fleet MFD for OEM-purchased vessels only: show current location/flight state, operational status and available management actions.
 - [x] Add physical control transfer to an OEM-purchased vessel from the fleet MFD. The target must exist in the current scenario and be recorded in the OEM purchase registry; transfer uses Orbiter focus switching without creating, deleting, or repositioning vessels.
 - [x] Require free-flight targets to be within 100 metres of the currently focused vessel.
-- [x] Allow transfer to a docked target only when the currently focused vessel is docked to the same station; the target remains physically docked and is not detached during transfer.
-- [ ] Runtime-test free-flight proximity transfer, rejection outside 100 metres, transfer between two ships docked at the same station, and rejection when docked to different stations.
+- [x] Allow transfer to a docked target when the focused vessel is docked directly to that target, or when both vessels share the same docking partner (station or ship); transfer never detaches either vessel.
+- [ ] Runtime-test free-flight proximity transfer, rejection outside 100 metres, direct ship-to-ship transfer, transfer between ships sharing a station/ship docking partner, and rejection when not physically connected.
 
 - [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
