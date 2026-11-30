@@ -86,6 +86,11 @@ public:
     Result chargePropellant(const std::string& path, const std::string& operationId,
                             const std::string& accountId, Credits cost,
                             SimulationSeconds simulationTime, Ledger& ledger) const;
+    // Durable, idempotent credit for selling an OEM-purchased vessel.
+    Result creditShipSale(const std::string& path, const std::string& purchaseId,
+                          const std::string& vesselId, const std::string& accountId,
+                          Credits proceeds, SimulationSeconds simulationTime,
+                          Ledger& ledger) const;
     Result expireContract(const std::string& path, DeliveryContractBook& contracts,
                           const std::string& contractId, Ledger& ledger,
                           const std::string& accountId, SimulationSeconds expiredAt,
