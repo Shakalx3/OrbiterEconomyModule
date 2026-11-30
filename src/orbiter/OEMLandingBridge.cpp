@@ -659,7 +659,7 @@ public:
     // Transfer control only to a purchased vessel that is physically reachable.
     // A free-flight target must be within 100 m. If the target is docked, the
     // focused vessel must be docked to the very same station.
-    oem::Result transferControlToOwnedVessel(const std::string& targetId) const {
+    oem::Result transferControlToOwnedVessel(const std::string& targetId) {
         if (targetId.empty() || !fleet_.isOwned(targetId))
             return oem::Result::failure("FLEET_TARGET_NOT_OWNED",
                 "Only vessels purchased through the OEM shipyard can be selected.");
