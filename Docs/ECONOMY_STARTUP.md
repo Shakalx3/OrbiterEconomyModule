@@ -95,8 +95,8 @@ A missing `shipyard_catalog.cfg` is created with an empty, commented template. N
 
 ```
 OEM_SHIPYARD_CATALOG|1
-# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1
-S|DeltaGlider|Delta-Glider|250000|17|1|1
+# S|ClassName|Display name|Price credits|Size metres|Orbital 0/1|Surface 0/1|Surface gear key (optional)
+S|DeltaGlider|Delta-Glider|250000|17|1|1|G
 ```
 
 The DeltaGlider line is an example only; enable it only if that exact class is installed in your Orbiter configuration. The final two values enable orbital and planetary-surface delivery respectively; use `1|1` to offer the class at both types of shipyard. Add one `S` record for each class you actually want to sell. The class name must match the resolved Orbiter `ClassName` (or the configuration filename when `ClassName` is absent). Display name, positive price, positive size and delivery flags are explicit shop settings. Duplicate classes or malformed records disable the shipyard safely without disabling the rest of OEM. A valid empty allowlist leaves the shipyard available but displays no purchasable classes.
