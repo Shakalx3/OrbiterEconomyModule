@@ -214,6 +214,10 @@ Orbital purchasing and initial fuel delivery have been implemented and runtime-t
 - [x] User runtime-tested planetary purchase: the vessel is created at the surface shipyard, receives its initial fuel reserve, and survives scenario save/reload. Landing gear remains retracted; this is an accepted limitation.
 - [ ] Runtime-test insufficient funds for combined ship and initial fuel, missing/renamed vessels and recovery from interrupted surface delivery.
 - [ ] Expand fleet MFD for OEM-purchased vessels only: show current location/flight state, operational status and available management actions.
+- [x] Add physical control transfer to an OEM-purchased vessel from the fleet MFD. The target must exist in the current scenario and be recorded in the OEM purchase registry; transfer uses Orbiter focus switching without creating, deleting, or repositioning vessels.
+- [x] Require free-flight targets to be within 100 metres of the currently focused vessel.
+- [x] Allow transfer to a docked target only when the currently focused vessel is docked to the same station; the target remains physically docked and is not detached during transfer.
+- [ ] Runtime-test free-flight proximity transfer, rejection outside 100 metres, transfer between two ships docked at the same station, and rejection when docked to different stations.
 
 - [x] Define the OEM fleet strictly as vessels recorded by a successful OEM ship purchase. Ordinary scenario vessels and economic stations are not automatically added to the fleet.
 - [x] Keep station identity separate from cargo-service permissions. Cargo-service permission does not implicitly register a vessel as an economic station; this separation is implemented and was tested in Orbiter.
