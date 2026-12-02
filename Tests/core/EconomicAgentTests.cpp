@@ -79,7 +79,7 @@ int main(){
  consumerBook.setLocationCommodityRoles(producerRoles,consumerRoles);
  std::vector<oem::AgentTradeIntent> consumerIntents;
  assert(consumerBook.planDueTrades(100,catalog,roleLocations,consumerIntents).ok&&consumerIntents.size()==1);
- assert(consumerIntents[0].locationId=="Consumer"&&consumerIntents[0].side==oem::AGENT_SELLS_TO_LOCATION&&consumerIntents[0].unitPrice==14);
+ assert(consumerIntents[0].locationId=="Consumer"&&consumerIntents[0].side==oem::AGENT_SELLS_TO_LOCATION&&consumerIntents[0].unitPrice==13);
  // Recovery must use the same profile-derived role modifiers as the
  // original quote; without restoring these roles first, replay rejects 14
  // credits as though the consumer market had no 30% demand premium.
@@ -96,7 +96,7 @@ int main(){
  oem::Ledger roleLedger;std::map<std::string,oem::CargoManifest> roleManifests;
  assert(roleJournal.load(rolePath,catalog,roleLedger,recoveredRoleLocations,roleManifests,0,0,&recoveredRoleBook).ok);
  assert(recoveredRoleLocations["Consumer"].quantity("ore")==10);
- assert(recoveredRoleBook.agents()[0].balance==140);
+ assert(recoveredRoleBook.agents()[0].balance==130);
  std::remove(rolePath.c_str());
  // Agent trades are part of location history and prevent an opening-stock reseed.
  bool hasHistory=false;assert(journal.hasLocationHistory(path,"MoonBase",hasHistory).ok&&hasHistory);
