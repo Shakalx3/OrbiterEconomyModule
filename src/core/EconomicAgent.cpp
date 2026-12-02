@@ -118,7 +118,7 @@ Result EconomicAgentBook::planDueTrades(SimulationSeconds now,const CargoCatalog
  }
  out.insert(out.end(),planned.begin(),planned.end());return Result::success();
 }
-Result EconomicAgentBook::applyTrade(const AgentTradeIntent& intent,const CargoCatalog& catalog,std::map<std::string,CargoServiceInventory>& locations){
+Result EconomicAgentBook::applyTrade(const AgentTradeIntent& intent,const CargoCatalog& catalog,std::map<std::string,CargoServiceInventory>& locations,bool verifyCurrentMarketQuote){
  if(intent.operationId.empty()||intent.agentId.empty()||intent.locationId.empty()||intent.cargoId.empty()||intent.quantity<=0||intent.unitPrice<0||intent.totalPrice<0||intent.simulationTime<0||(intent.side!=AGENT_BUYS_FROM_LOCATION&&intent.side!=AGENT_SELLS_TO_LOCATION))
   return Result::failure("AGENT_TRADE_INVALID","Agent trade identity, side, quantity, price and simulation time must be valid.");
  if(intent.quantity>std::numeric_limits<Credits>::max()/std::max<Credits>(1,intent.unitPrice)||intent.totalPrice!=intent.quantity*intent.unitPrice)
@@ -133,11 +133,13 @@ Result EconomicAgentBook::applyTrade(const AgentTradeIntent& intent,const CargoC
  if(!policy)return Result::failure("AGENT_CARGO_POLICY","Agent has no policy for this cargo.");
  CargoDefinition def;if(!catalog.find(intent.cargoId,def))return Result::failure("AGENT_CARGO_UNKNOWN","Agent trade cargo is absent from the catalogue.");
  const long long held=nextAgent.inventory.count(intent.cargoId)?nextAgent.inventory.find(intent.cargoId)->second:0;
- const long long stock=li->second.quantity(intent.cargoId);Credits expectedPrice=0;MarketPricingBook pricing;
- const MarketSide marketSide=intent.side==AGENT_BUYS_FROM_LOCATION?MARKET_BUY_FROM_STATION:MARKET_SELL_TO_STATION;
- Result priced=pricing.unitPriceForSide(def,stock,marketSide,expectedPrice);if(!priced.ok)return priced;
- expectedPrice=roleAdjustedPrice(expectedPrice,producerCommodities_,consumerCommodities_,intent.locationId,intent.cargoId);
- if(expectedPrice!=intent.unitPrice)return Result::failure("AGENT_TRADE_PRICE","Agent trade price no longer matches the location's current market quote.");
+ if(verifyCurrentMarketQuote){
+  const long long stock=li->second.quantity(intent.cargoId);Credits expectedPrice=0;MarketPricingBook pricing;
+  const MarketSide marketSide=intent.side==AGENT_BUYS_FROM_LOCATION?MARKET_BUY_FROM_STATION:MARKET_SELL_TO_STATION;
+  Result priced=pricing.unitPriceForSide(def,stock,marketSide,expectedPrice);if(!priced.ok)return priced;
+  expectedPrice=roleAdjustedPrice(expectedPrice,producerCommodities_,consumerCommodities_,intent.locationId,intent.cargoId);
+  if(expectedPrice!=intent.unitPrice)return Result::failure("AGENT_TRADE_PRICE","Agent trade price no longer matches the location's current market quote.");
+ }
  if(intent.side==AGENT_BUYS_FROM_LOCATION&&locationProduces(producerCommodities_,intent.locationId,intent.cargoId))return Result::failure("AGENT_PRODUCER_SELF_BUY","A location cannot buy a commodity it produces.");
  if(intent.side==AGENT_SELLS_TO_LOCATION&&locationProduces(producerCommodities_,intent.locationId,intent.cargoId))return Result::failure("AGENT_SELL_TO_PRODUCER","An agent cannot sell a commodity back to its producer.");
  CargoServiceInventory nextLocation(li->second);CargoTransfer transfer;transfer.transferId="agent:"+intent.operationId;transfer.vesselId="OEM-AGENT:"+intent.agentId;transfer.locationId=intent.locationId;transfer.cargoId=intent.cargoId;transfer.quantity=intent.quantity;transfer.unitMassKg=def.unitMassKg;transfer.simulationTime=intent.simulationTime;
