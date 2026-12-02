@@ -12,7 +12,7 @@ When `OEMData/economic_agents.cfg` is absent, OEM creates a starter profile if t
 - Each organization can operate at all registered economic locations, with a different home location, opening balance, activity interval, and partition of cargo policies.
 - Cargo policies are distributed deterministically across the four agents; target quantities differ by agent.
 - Activity intervals range from one to four simulation days.
-- When an existing profile is loaded, missing built-in organizations are appended before journal replay. Existing agent records and journal history are preserved; the migration is idempotent.
+- During this development phase, economic-agent configuration belongs to a new campaign baseline. Changes to the starter roster or profile schema may require deleting the disposable test OEMData set and starting clean; no migration of old test agent records or journals is provided.
 
 The starter profile is written once. If fewer than two locations or no cargo definitions exist, an empty agent configuration is created instead.
 
@@ -50,4 +50,4 @@ Route travel time is now distance-aware. The bridge resolves registered Orbiter 
 
 `economic_agents.cfg` is the opening profile, not a continuously rewritten snapshot. Do not replace it with the current in-memory balances after trades: the global `economy.journal` is authoritative for committed agent trades. On startup, OEM loads the opening profile and replays agent trade records to reconstruct agent balance, inventory, cargo origin/cost basis, and last activity time together with station stock.
 
-Keep the configuration and global journal together when backing up or moving a save. Deleting the journal while keeping a post-trade stock/configuration set is not a supported reset procedure.
+Keep the configuration and global journal together for an active campaign. For a deliberate clean test campaign during development, remove the entire disposable OEMData directory before launching the new build; do not selectively delete the journal while retaining post-trade stock/configuration files.
