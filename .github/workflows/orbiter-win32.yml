@@ -1,10 +1,13 @@
-name: OEM Orbiter Win32 DLL
+name: OEM Orbiter Win32 Release
 
 on:
   push:
     branches:
       - feature/fleet-ownership-reconciliation
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-orbiter-dll:
@@ -26,9 +29,11 @@ jobs:
         run: cmake -S . -B build-win32 -A Win32 -DORBITER_SDK_ROOT="$env:GITHUB_WORKSPACE/SDK/Orbitersdk"
       - name: Build Orbiter DLL
         run: cmake --build build-win32 --config Release --target OEMLandingBridge --parallel
-      - name: Publish test DLL
-        uses: actions/upload-artifact@v4
+      - name: Publish test release
+        uses: softprops/action-gh-release@v2
         with:
-          name: OEMLandingBridge-Win32
-          path: build-win32/Release/OEMLandingBridge.dll
-          if-no-files-found: error
+          tag_name: oem-test-build-${{ github.run_number }}
+          name: OEM test build ${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: true
+          files: build-win32/Release/OEMLandingBridge.dll
