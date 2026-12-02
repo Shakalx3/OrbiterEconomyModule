@@ -33,6 +33,22 @@ int main() {
     assert(oem::defaultEconomicLocationProfileId(unknown) == "offworld_extraction");
     assert(oem::defaultEconomicLocationProfileId(station) == "orbital_research");
 
+    const std::vector<oem::EconomicResourceRule> lunarResources =
+        oem::defaultEconomicResourceRules("offworld_extraction", "Moon");
+    assert(lunarResources.size() == 3);
+    assert(lunarResources[0].cargoId == "ICE" && lunarResources[0].unitsPerCycle == 12);
+    assert(lunarResources[1].cargoId == "ORE" && lunarResources[1].maximumStock == 300);
+    assert(lunarResources[2].cargoId == "MINERALS");
+    const std::vector<oem::EconomicResourceRule> europaResources =
+        oem::defaultEconomicResourceRules("offworld_extraction", "Europa");
+    assert(europaResources.size() == 2 && europaResources[0].cargoId == "ICE");
+    const std::vector<oem::EconomicResourceRule> earthResources =
+        oem::defaultEconomicResourceRules("earth_biosphere", "Earth");
+    assert(earthResources.size() == 1 && earthResources[0].cargoId == "WATER");
+    assert(oem::defaultEconomicResourceRules("offworld_extraction", "Earth").empty());
+    assert(oem::defaultEconomicResourceRules("offworld_extraction", "UnknownBody").empty());
+    assert(oem::defaultEconomicResourceRules("orbital_research", "ISS").empty());
+
     oem::EconomicLocationProfileBook book;
     std::vector<oem::EconomicLocation> locations;
     locations.push_back(earth); locations.push_back(moon);
