@@ -551,18 +551,18 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
 
         const std::string& role=profile->profileId;
         const char* earthGoods[]={"WATER","OXYGEN","FOOD","MINERALS","ELECTRONICS","CHEMICALS","MEDICAL"};
-        const char* orbitalGoods[]={"METALS","MACHINERY","CHEMICALS","ELECTRONICS","ALLOYS","INSTRUMENTS"};
-        const char* shipyardGoods[]={"METALS","ALLOYS","MACHINERY","ELECTRONICS","COMPONENTS"};
+        const char* orbitalGoods[]={"METALS","MACHINERY","CHEMICALS","ELECTRONICS","ALLOYS","INSTRUMENTS","COMPONENTS"};
+        const char* shipyardGoods[]={"METALS","ALLOYS","MACHINERY","ELECTRONICS","COMPONENTS","INSTRUMENTS"};
         const char* factoryGoods[]={"ORE","MACHINERY","METALS","MINERALS","ALLOYS","COMPONENTS"};
-        const char* labGoods[]={"ELECTRONICS","ALLOYS","CHEMICALS","INSTRUMENTS"};
+        const char* labGoods[]={"ELECTRONICS","ALLOYS","CHEMICALS","INSTRUMENTS","COMPONENTS"};
         const char* refineryGoods[]={"ICE","WATER","MINERALS","CHEMICALS"};
         const char* outpostGoods[]={"WATER","CHEMICALS","ELECTRONICS","MEDICAL"};
         const char* const* required=0; std::size_t requiredCount=0;
         if(role=="earth_biosphere"){required=earthGoods;requiredCount=7;}
-        else if(role=="orbital_research"){required=orbitalGoods;requiredCount=6;}
-        else if(role=="shipyard"){required=shipyardGoods;requiredCount=5;}
+        else if(role=="orbital_research"){required=orbitalGoods;requiredCount=7;}
+        else if(role=="shipyard"){required=shipyardGoods;requiredCount=6;}
         else if(role=="heavy_factory"){required=factoryGoods;requiredCount=6;}
-        else if(role=="research_lab"){required=labGoods;requiredCount=4;}
+        else if(role=="research_lab"){required=labGoods;requiredCount=5;}
         else if(role=="refinery"){required=refineryGoods;requiredCount=4;}
         else if(role=="specialist_outpost"){required=outpostGoods;requiredCount=4;}
         else continue;
@@ -607,6 +607,7 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
             if(!addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",1,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"COMPONENTS",1,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"INSTRUMENTS",1,true)) return false;
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
         } else if(role=="shipyard") {
@@ -616,6 +617,7 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
                !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",4,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",2,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"INSTRUMENTS",1,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"COMPONENTS",6,true)) return false;
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
         } else if(role=="heavy_factory") {
@@ -643,7 +645,7 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
             recipe.locationId=location; recipe.recipeId="lab-instruments-"+location;
             recipe.cycleSeconds=345600;
             if(!addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
-               !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"COMPONENTS",1,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"CHEMICALS",1,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"INSTRUMENTS",1,true)) return false;
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
@@ -1292,19 +1294,24 @@ public:
                 cargoId == "CHEMICALS" || cargoId == "MACHINERY";
         if (role == "offworld_extraction")
             return cargoId == "MACHINERY" || cargoId == "ELECTRONICS" ||
-                cargoId == "OXYGEN" || cargoId == "WATER";
+                cargoId == "OXYGEN" || cargoId == "WATER" ||
+                cargoId == "FOOD" || cargoId == "MEDICAL";
         if (role == "orbital_research")
             return cargoId == "METALS" || cargoId == "MACHINERY" ||
-                cargoId == "CHEMICALS" || cargoId == "ALLOYS";
+                cargoId == "CHEMICALS" || cargoId == "ALLOYS" ||
+                cargoId == "COMPONENTS" || cargoId == "FOOD" ||
+                cargoId == "OXYGEN" || cargoId == "MEDICAL";
         if (role == "shipyard")
             return cargoId == "METALS" || cargoId == "ALLOYS" ||
-                cargoId == "MACHINERY" || cargoId == "ELECTRONICS";
+                cargoId == "MACHINERY" || cargoId == "ELECTRONICS" ||
+                cargoId == "INSTRUMENTS";
         if (role == "heavy_factory")
             return cargoId == "ORE" || cargoId == "MACHINERY" ||
                 cargoId == "MINERALS";
         if (role == "research_lab")
             return cargoId == "ELECTRONICS" || cargoId == "ALLOYS" ||
-                cargoId == "CHEMICALS" || cargoId == "MACHINERY";
+                cargoId == "CHEMICALS" || cargoId == "MACHINERY" ||
+                cargoId == "COMPONENTS";
         if (role == "refinery")
             return cargoId == "ICE" || cargoId == "MINERALS" ||
                 cargoId == "WATER" || cargoId == "MACHINERY";
