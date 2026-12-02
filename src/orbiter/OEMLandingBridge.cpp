@@ -67,12 +67,20 @@ int g_shipPurchaseMode = -1;
 
 bool addBuiltInMarketCommodities(oem::CargoCatalog& catalog) {
     const std::vector<oem::CargoDefinition>& entries = catalog.entries();
-    if (entries.size() != 1 || entries[0].cargoId != "TEST" ||
-        fabs(entries[0].unitMassKg - 1.0) > 1.0e-9)
-        return false;
-
     const char* ids[] = {"WATER","OXYGEN","FOOD","METALS","ELECTRONICS","MACHINERY","MEDICAL",
         "ICE","ORE","MINERALS","ALLOYS","COMPONENTS","INSTRUMENTS","CHEMICALS"};
+    const bool untouchedTestCatalog = entries.size() == 1 &&
+        entries[0].cargoId == "TEST" &&
+        fabs(entries[0].unitMassKg - 1.0) <= 1.0e-9;
+    if (!untouchedTestCatalog) {
+        // A complete user-authored catalogue can opt into the same profile
+        // economy without having its names, prices or masses overwritten.
+        for (std::size_t i = 0; i < 14; ++i) {
+            oem::CargoDefinition existing;
+            if (!catalog.find(ids[i], existing)) return false;
+        }
+        return true;
+    }
     const char* names[] = {"Water","Oxygen","Food","Metals","Electronics","Machinery","Medical supplies",
         "Water ice","Raw ore","Minerals","Metal alloys","Industrial components","Scientific instruments","Industrial chemicals"};
     const double masses[] = {1.0,1.0,1.0,10.0,1.0,25.0,1.0,
