@@ -1,9 +1,10 @@
-name: OEM native and ship purchasing test build
+name: OEM native Orbiter test build
 
 on:
   push:
     branches: [development, feature/delivery-contracts, feature/economic-agents, feature/ship-purchasing, feature/fleet-ownership-reconciliation, feature/economic-location-specialization]
     paths:
+      - ".github/workflows/oem-native-test.yml"
       - "src/orbiter/**"
       - "Tests/core/**"
       - "CMakeLists.txt"
@@ -18,8 +19,6 @@ on:
       - "src/core/SpaceportRegistry.cpp"
       - "src/core/EconomicLocationRegistry.h"
       - "src/core/EconomicLocationRegistry.cpp"
-      - "src/core/EconomicLocationProfile.h"
-      - "src/core/EconomicLocationProfile.cpp"
       - "src/core/EconomicLocationProfile.h"
       - "src/core/EconomicLocationProfile.cpp"
       - "src/core/EconomicStationRegistry.h"
