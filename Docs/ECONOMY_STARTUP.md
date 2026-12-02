@@ -10,8 +10,9 @@ The following files are read beside the module, under `OEMData`:
 - `cargo_services.cfg`: trusted cargo-service permissions. On a clean install OEM creates this file with the sample ISS service permission; permissions can then be changed in-game from the Economic Admin MFD. A cargo-service vessel is not automatically an orbital station; these are independent roles.
 - `cargo_stock_<HEX location ID>.cfg`: explicit opening stock for each registered station vessel or planetary surface base. For a planetary base, OEM automatically creates this file on its first confirmed landing, using the exact Orbiter base name; it starts empty unless a matching primary-resource source defines an explicit one-time opening quantity. A configured opening quantity can also initialize an already-existing but still-empty file, provided that the location has no global-journal history. Non-empty or journal-backed stock is never overwritten or refilled.
 - `accounts.cfg`: created automatically when missing with a test `company` account and 10,000 opening credits. Edit the balance before starting a new campaign if a different starting amount is desired.
-- `cargo_catalog.cfg`: created automatically when missing with one sample `TEST` cargo definition (1 kg, buy 100 CR, sell 60 CR). Add or edit definitions as needed.
-- `primary_resources.cfg`: created automatically as an empty version-2 file when missing. Add explicit source records after registering the intended economic location. OEM never guesses resource deposits or production locations.
+- `cargo_catalog.cfg`: created automatically when missing with one sample `TEST` cargo definition (1 kg, buy 100 CR, sell 60 CR). If this untouched one-line test catalogue is detected, OEM expands it in memory with the built-in economy catalogue (life support, raw resources, alloys, components, instruments and chemicals). A customized catalogue is not overwritten or expanded.
+- `economic_location_profiles.cfg`: versioned profile assignments keyed by canonical economic-location ID. OEM creates default assignments for newly indexed locations and preserves explicit overrides. Edit only with Orbiter stopped.
+- `primary_resources.cfg`: created automatically as a version-2 file when missing. On the untouched built-in market catalogue, OEM adds renewable resource sources only for explicitly recognized body/profile combinations. Unknown bodies receive no invented deposits. Custom catalogues can continue to use manually configured sources.
 - `objective_mission_boards.dat`: generated, versioned daily offers for independent visit and docking missions. OEM creates and atomically updates it; do not edit it manually. Accepted mission state and payouts are stored in `economy.journal`, not in this board file.
 - `mission_failure.cfg`: configurable expiry penalties shared by delivery contracts and independent VISIT/DOCK missions. OEM creates it with defaults if absent and preserves existing values.
 
@@ -40,6 +41,36 @@ C|54455354|5465737420636172676F|1.0|100|60
 ```
 
 The example cargo ID is `TEST`, display name is `Test cargo`, unit mass is 1 kg, company purchase price is 100 credits, and company sale price is 60 credits. It matches the two-unit TEST stock in the sample `cargo_stock_495353.cfg`. These prices and the 10,000-credit example balance are test values; choose the opening balance and prices deliberately before using the economy in a live scenario.
+
+## Economic location specialization
+
+OEM assigns each registered economic location a persistent profile in
+`OEMData/economic_location_profiles.cfg`. The file uses this format:
+
+```
+OEM_LOCATION_PROFILES|1
+P|<HEX canonical location ID>|<HEX profile ID>
+```
+
+Profile IDs currently supported:
+
+- `earth_biosphere`: Earth surface bases. Life-support, hydroponics and medical production.
+- `offworld_extraction`: non-Earth surface bases. The resource mix is selected by an explicit celestial-body geology table; unsupported bodies receive no automatic deposits.
+- `orbital_research`: registered orbital stations. Electronics and scientific-instrument production from imported industrial feedstock.
+- `shipyard`: component production from metals, alloys, machinery and electronics.
+- `heavy_factory`: ore smelting, alloy production and industrial components.
+- `research_lab`: scientific instruments and specialist equipment.
+- `refinery`: ice-to-water processing and chemical feedstock production.
+- `specialist_outpost`: medical-supply production.
+- `surface_general`: neutral profile with no automatic extraction or production.
+
+Earth, off-world and orbital profiles are assigned automatically by default. A station or surface base can be assigned a specialist profile by replacing its profile ID in this file. The canonical location ID is stored as hexadecimal; preserve it exactly. OEM appends defaults for newly discovered locations but does not overwrite existing assignments.
+
+The untouched built-in test catalogue contains WATER, OXYGEN, FOOD, METALS, ELECTRONICS, MACHINERY, MEDICAL, ICE, ORE, MINERALS, ALLOYS, COMPONENTS, INSTRUMENTS and CHEMICALS. Body-specific renewable deposits include lunar and Martian ice/ore/minerals, metallic and mineral deposits on Mercury, Venus, Phobos, Deimos and Io, and ice/mineral deposits on selected icy moons. Gas giants and unrecognized bodies are not treated as mineable surfaces.
+
+Starter stock is generated deterministically from the assigned profile and the opening quantities of its primary-resource sources. The resulting quantities are saved in the normal per-location stock file and are not rerolled on reload. Existing stock, transfer history or economy-journal history prevents reseeding. Production recipes are added only when all required cargo definitions are available. Profile-driven producer/consumer roles also influence dynamic market prices and abstract-trader routing.
+
+Profile changes affect future default generation; they do not erase old sources, recipes, stock or journal entries. For a clean specialization test, stop Orbiter and start with a fresh `OEMData` campaign. This development branch intentionally does not migrate disposable test data.
 
 ## Primary resources and background production
 
@@ -111,7 +142,7 @@ Planetary surface delivery is newly implemented and requires in-game validation 
 
 ## First market test
 
-On a clean install, OEM creates the starter account, TEST catalog, ISS cargo-service permission, empty ISS stock, and empty primary-resource config automatically. Register ISS as an economic station in OEM Economic Admin (key A), then stop Orbiter and add the example source record above to `primary_resources.cfg`. Restart the scenario so the 120-unit one-time opening stock is applied. Dock to ISS and open `OEM Location Market` (key M). At a planetary base, land with ground contact within 5 km of the base and open the same MFD. BUY should reduce ISS TEST stock by one, add one TEST to the vessel manifest, and debit 100 credits from `company`. SELL should reverse the cargo quantities and credit 60 credits. Each operation is appended to the same `economy.journal` used by cargo exchanges. After a scenario restart, verify that balance, station stock, and vessel manifest are replayed consistently. For a planetary base, OEM creates `cargo_stock_<HEX base name>.cfg` automatically on the first confirmed landing. For example, base name `Brighton Beach` becomes `cargo_stock_4272696768746F6E204265616368.cfg` with header `OEM_CARGO_STOCK|1|4272696768746F6E204265616368`. To add opening stock, stop Orbiter and edit the generated file using `S|<HEX cargo ID>|<quantity>|<unit mass kg>` records before any transactions are written for that location. The market is ledger-only: it does not modify Orbiter's physical cargo or vessel mass.
+On a clean install, OEM creates the starter account, TEST catalog, ISS cargo-service permission, empty ISS stock, and the versioned profile/resource/recipe files automatically. If the untouched TEST catalogue is detected, OEM enables the built-in multi-commodity profile economy in memory. Register ISS as an economic station in OEM Economic Admin (key A), then dock to ISS and open `OEM Location Market` (key M). At a planetary base, land with ground contact within 5 km of the base and open the same MFD. BUY should reduce ISS TEST stock by one, add one TEST to the vessel manifest, and debit 100 credits from `company`. SELL should reverse the cargo quantities and credit 60 credits. Each operation is appended to the same `economy.journal` used by cargo exchanges. After a scenario restart, verify that balance, station stock, and vessel manifest are replayed consistently. For a planetary base, OEM creates `cargo_stock_<HEX base name>.cfg` automatically on the first confirmed landing. For example, base name `Brighton Beach` becomes `cargo_stock_4272696768746F6E204265616368.cfg` with header `OEM_CARGO_STOCK|1|4272696768746F6E204265616368`. To add opening stock, stop Orbiter and edit the generated file using `S|<HEX cargo ID>|<quantity>|<unit mass kg>` records before any transactions are written for that location. The market is ledger-only: it does not modify Orbiter's physical cargo or vessel mass.
 
 ## Independent objective missions
 
