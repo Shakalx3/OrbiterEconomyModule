@@ -4622,6 +4622,36 @@ private:
             oapiWriteLog(shipSummary);
         }
 
+        // Rebuild profile-derived producer/consumer pricing roles before
+        // replaying the global journal. Agent trade records persist prices
+        // calculated with these modifiers; replay must validate against the
+        // same market rules that were active when the trades were committed.
+        std::map<std::string, std::set<std::string> > recoveryProducerRoles, recoveryConsumerRoles;
+        const std::vector<oem::PrimaryResourceSource>& recoverySources = primaryResources_.sources();
+        for (std::size_t i = 0; i < recoverySources.size(); ++i)
+            if (recoverySources[i].enabled)
+                recoveryProducerRoles[recoverySources[i].locationId].insert(recoverySources[i].cargoId);
+        const std::vector<oem::ProductionRecipe>& recoveryRecipes = productionRecipes_.recipes();
+        for (std::size_t i = 0; i < recoveryRecipes.size(); ++i) if (recoveryRecipes[i].enabled) {
+            for (std::size_t j = 0; j < recoveryRecipes[i].inputs.size(); ++j)
+                recoveryConsumerRoles[recoveryRecipes[i].locationId].insert(recoveryRecipes[i].inputs[j].cargoId);
+            for (std::size_t j = 0; j < recoveryRecipes[i].outputs.size(); ++j)
+                recoveryProducerRoles[recoveryRecipes[i].locationId].insert(recoveryRecipes[i].outputs[j].cargoId);
+        }
+        const std::vector<oem::EconomicLocation>& recoveryMarkets = economicLocations_.entries();
+        const std::vector<oem::CargoDefinition>& recoveryCargo = cargoCatalog_.entries();
+        for (std::size_t i = 0; i < recoveryMarkets.size(); ++i) {
+            const std::string& locationId = recoveryMarkets[i].storageId;
+            for (std::size_t j = 0; j < recoveryCargo.size(); ++j) {
+                const std::string& cargoId = recoveryCargo[j].cargoId;
+                if (locationProducesCargo(locationId, cargoId))
+                    recoveryProducerRoles[locationId].insert(cargoId);
+                if (locationConsumesCargo(locationId, cargoId))
+                    recoveryConsumerRoles[locationId].insert(cargoId);
+            }
+        }
+        economicAgents_.setLocationCommodityRoles(recoveryProducerRoles, recoveryConsumerRoles);
+
         std::map<std::string, oem::CargoManifest> openingManifests;
         const oem::Result recovered = economyJournalStore_.load(
             economyJournalPath_, openingCatalog, openingLedger,
