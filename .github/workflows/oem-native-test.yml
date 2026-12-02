@@ -2,7 +2,7 @@ name: OEM native and ship purchasing test build
 
 on:
   push:
-    branches: [development, feature/delivery-contracts, feature/economic-agents, feature/ship-purchasing, feature/fleet-ownership-reconciliation]
+    branches: [development, feature/delivery-contracts, feature/economic-agents, feature/ship-purchasing, feature/fleet-ownership-reconciliation, feature/economic-location-specialization]
     paths:
       - "src/orbiter/**"
       - "Tests/core/**"
@@ -18,6 +18,8 @@ on:
       - "src/core/SpaceportRegistry.cpp"
       - "src/core/EconomicLocationRegistry.h"
       - "src/core/EconomicLocationRegistry.cpp"
+      - "src/core/EconomicLocationProfile.h"
+      - "src/core/EconomicLocationProfile.cpp"
       - "src/core/EconomicStationRegistry.h"
       - "src/core/EconomicStationRegistry.cpp"
       - "src/core/SpaceportLanding.h"
