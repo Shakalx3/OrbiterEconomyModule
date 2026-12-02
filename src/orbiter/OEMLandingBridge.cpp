@@ -462,38 +462,30 @@ bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::
         const oem::EconomicLocation& place=locations[i];
         const std::string& location=place.storageId;
         if(location.empty() || place.kind!=oem::ECONOMIC_LOCATION_SPACEPORT) continue;
-        // Resource geology is body-specific. Unknown bodies receive no invented deposits.
-        struct Deposit { const char* cargo; long long rate; long long cap; long long opening; };
-        std::vector<Deposit> deposits;
         const oem::EconomicLocationProfile* profile=profiles.find(place.canonicalId);
         if(!profile) continue;
-        const bool earth=profile->profileId=="earth_biosphere";
-        const bool extraction=profile->profileId=="offworld_extraction";
-        const bool moon=place.celestialBody=="Moon";
-        const bool mars=place.celestialBody=="Mars";
-        if(earth) deposits.push_back(Deposit{"WATER",20,600,120});
-        if(extraction && moon) {
-            deposits.push_back(Deposit{"WATER",12,360,72});
-            deposits.push_back(Deposit{"METALS",5,300,60});
-        }
-        if(extraction && mars) {
-            deposits.push_back(Deposit{"WATER",8,240,48});
-            deposits.push_back(Deposit{"METALS",7,420,84});
-        }
-        for(std::size_t j=0;j<deposits.size();++j) {
+        const std::vector<oem::EconomicResourceRule> rules =
+            oem::defaultEconomicResourceRules(profile->profileId, place.celestialBody);
+        for(std::size_t j=0;j<rules.size();++j) {
             bool exists=false;
             const std::vector<oem::PrimaryResourceSource>& sources=book.sources();
             for(std::size_t k=0;k<sources.size();++k)
-                if(sources[k].locationId==location && sources[k].cargoId==deposits[j].cargo) { exists=true; break; }
+                if(sources[k].locationId==location && sources[k].cargoId==rules[j].cargoId) {
+                    exists=true; break;
+                }
             if(exists) continue;
             oem::CargoDefinition definition;
-            if(!catalog.find(deposits[j].cargo,definition)) return false;
+            // A custom cargo catalogue may intentionally omit a built-in
+            // resource; do not make unrelated custom campaigns unstartable.
+            if(!catalog.find(rules[j].cargoId,definition)) continue;
             oem::PrimaryResourceSource source;
-            source.sourceId=std::string("deposit-")+deposits[j].cargo+"-"+location;
-            source.locationId=location; source.cargoId=deposits[j].cargo;
-            source.unitMassKg=definition.unitMassKg; source.unitsPerCycle=deposits[j].rate;
-            source.cycleSeconds=86400; source.maximumStock=deposits[j].cap;
-            source.openingStock=deposits[j].opening;
+            source.sourceId=std::string("deposit-")+rules[j].cargoId+"-"+location;
+            source.locationId=location; source.cargoId=rules[j].cargoId;
+            source.unitMassKg=definition.unitMassKg;
+            source.unitsPerCycle=rules[j].unitsPerCycle;
+            source.cycleSeconds=86400;
+            source.maximumStock=rules[j].maximumStock;
+            source.openingStock=rules[j].openingStock;
             if(!book.add(source).ok) return false;
             changed=true;
         }
