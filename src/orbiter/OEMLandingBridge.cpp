@@ -4381,7 +4381,7 @@ private:
             if(!savedDefaults.ok) {
                 char error[512];sprintf(error,"OEM Primary Resources: could not save newly indexed sources (%s): %s",savedDefaults.code.c_str(),savedDefaults.message.c_str());oapiWriteLog(error);return false;
             }
-            oapiWriteLog((char*)"OEM Primary Resources: added default water, metals and electronics sources for new economic locations.");
+            oapiWriteLog((char*)"OEM Primary Resources: added body-specific geological sources for new economic locations.");
         }
         primaryResourcesReady_ = true;
         char sourceSummary[256];
