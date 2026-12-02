@@ -138,7 +138,7 @@ std::vector<EconomicResourceRule> defaultEconomicResourceRules(
 std::string defaultEconomicLocationProfileId(const EconomicLocation& location) {
     if (location.kind == ECONOMIC_LOCATION_STATION) return "orbital_research";
     if (location.kind != ECONOMIC_LOCATION_SPACEPORT) return "surface_general";
-    if (location.celestialBody == "Earth")
+    if (normalizedBodyName(location.celestialBody) == "earth")
         return "earth_biosphere";
     // Every non-Earth surface location is an extraction profile. Actual
     // deposits remain body-specific and unknown bodies receive no invented
