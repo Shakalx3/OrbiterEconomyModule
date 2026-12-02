@@ -3409,46 +3409,11 @@ private:
 
     bool seedBuiltInMarketStock(const std::string& serviceId,
                                 oem::CargoServiceInventory& candidate) {
-        if (!marketGoodsEnabled_) return true;
-
-        const char* ids[] = {"WATER","OXYGEN","FOOD","METALS","ELECTRONICS","MACHINERY","MEDICAL"};
-        const double masses[] = {1.0,1.0,1.0,10.0,1.0,25.0,1.0};
-        bool changed = false;
-        for (std::size_t i = 0; i < 7; ++i) {
-            bool cargoHistory = false;
-            const oem::Result history = economyJournalStore_.hasLocationCargoHistory(
-                economyJournalPath_, serviceId, ids[i], cargoHistory);
-            if (!history.ok) {
-                char error[384];
-                sprintf(error, "OEM Market: could not inspect cargo history at %s (%s).",
-                    serviceId.c_str(), history.code.c_str());
-                oapiWriteLog(error);
-                return false;
-            }
-            // Seed only never-used commodities. Existing quantities and every
-            // journaled transaction remain authoritative for that cargo.
-            if (candidate.quantity(ids[i]) != 0 || cargoHistory) continue;
-            const oem::Result seeded = candidate.setInitialStock(
-                ids[i], builtInOpeningQuantity(ids[i]), masses[i]);
-            if (!seeded.ok) return false;
-            changed = true;
-        }
-
-        if (changed) {
-            const std::string configPath = makeCargoStockConfigPath(module_, serviceId);
-            if (configPath.empty()) return false;
-            const oem::Result saved = cargoStockConfigStore_.save(configPath, candidate);
-            if (!saved.ok) {
-                char error[384];
-                sprintf(error, "OEM Market: starter stock save failed at %s (%s).",
-                    serviceId.c_str(), saved.code.c_str());
-                oapiWriteLog(error);
-                return false;
-            }
-            char message[384];
-            sprintf(message, "OEM Market: seeded built-in opening stock at %s.", serviceId.c_str());
-            oapiWriteLog(message);
-        }
+        // Opening stock is now generated once from the assigned economic
+        // location profile together with its primary-resource baseline.
+        // Never seed the same universal commodity bundle at every location.
+        (void)serviceId;
+        (void)candidate;
         return true;
     }
 
@@ -3524,7 +3489,8 @@ private:
             cargoServiceInventories_.find(locationId);
         if (stock == cargoServiceInventories_.end()) return false;
         oem::StarterStockProfile profile;
-        profile.profileId = "primary-opening:" + locationId;
+        profile.profileId = "location-profile-opening:" + locationId;
+        std::set<std::string> seededCargo;
         const std::vector<oem::PrimaryResourceSource>& sources = primaryResources_.sources();
         for (std::size_t i = 0; i < sources.size(); ++i) {
             const oem::PrimaryResourceSource& source = sources[i];
@@ -3534,6 +3500,35 @@ private:
             line.quantity = source.openingStock;
             line.unitMassKg = source.unitMassKg;
             profile.lines.push_back(line);
+            seededCargo.insert(line.cargoId);
+        }
+
+        const oem::EconomicLocation* economicLocation = 0;
+        const std::vector<oem::EconomicLocation>& knownLocations = economicLocations_.entries();
+        for (std::size_t i = 0; i < knownLocations.size(); ++i)
+            if (knownLocations[i].storageId == locationId) {
+                economicLocation = &knownLocations[i];
+                break;
+            }
+        const oem::EconomicLocationProfile* assignedProfile = economicLocation
+            ? economicLocationProfiles_.find(economicLocation->canonicalId) : 0;
+        if (assignedProfile && assignedProfile->profileId == "earth_biosphere" &&
+            seededCargo.find("ELECTRONICS") == seededCargo.end()) {
+            oem::StarterStockLine line;
+            line.cargoId = "ELECTRONICS"; line.quantity = 12; line.unitMassKg = 1.0;
+            profile.lines.push_back(line); seededCargo.insert(line.cargoId);
+        }
+        if (assignedProfile && assignedProfile->profileId == "orbital_research") {
+            if (seededCargo.find("METALS") == seededCargo.end()) {
+                oem::StarterStockLine line;
+                line.cargoId = "METALS"; line.quantity = 60; line.unitMassKg = 10.0;
+                profile.lines.push_back(line); seededCargo.insert(line.cargoId);
+            }
+            if (seededCargo.find("MACHINERY") == seededCargo.end()) {
+                oem::StarterStockLine line;
+                line.cargoId = "MACHINERY"; line.quantity = 20; line.unitMassKg = 25.0;
+                profile.lines.push_back(line); seededCargo.insert(line.cargoId);
+            }
         }
         if (profile.lines.empty()) return true;
 
@@ -4267,14 +4262,12 @@ private:
         productionRecipesReady_ = true;
         char recipeSummary[256];sprintf(recipeSummary,"OEM Production: loaded %lu configured recipes.",(unsigned long)productionRecipes_.recipes().size());oapiWriteLog(recipeSummary);
 
-        std::set<std::string> sourceLocations;
-        for (std::size_t i = 0; i < sources.size(); ++i)
-            sourceLocations.insert(sources[i].locationId);
-        // Only empty locations with no journal history can consume configured
-        // opening stock. The source quantity is then cleared and persisted.
-        for (std::set<std::string>::const_iterator it = sourceLocations.begin();
-             it != sourceLocations.end(); ++it)
-            if (!seedPrimaryOpeningStock(*it)) return false;
+        // Seed every economic location from its assigned profile. Existing
+        // stock and journal history remain authoritative; profile baselines
+        // are consumed once and then cleared from the source configuration.
+        const std::vector<oem::EconomicLocation>& profiledLocations = economicLocations_.entries();
+        for (std::size_t i = 0; i < profiledLocations.size(); ++i)
+            if (!seedPrimaryOpeningStock(profiledLocations[i].storageId)) return false;
 
         // Recovery must start from the opening inventory of every registered
         // cargo service. Loading only the currently encountered location makes
