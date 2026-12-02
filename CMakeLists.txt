@@ -30,6 +30,7 @@ add_library(OEMCore
     src/core/MissionEconomics.cpp
     src/core/SpaceportRegistry.cpp
     src/core/EconomicLocationRegistry.cpp
+    src/core/EconomicLocationProfile.cpp
     src/core/CampaignReset.cpp
     src/core/EconomicStationRegistry.cpp
     src/core/PropellantPlan.cpp
@@ -106,6 +107,8 @@ target_link_libraries(OEMMissionObjectiveBoardTests PRIVATE OEMCore)
 target_link_libraries(OEMDeliveryContractTests PRIVATE OEMCore)
 add_executable(OEMSpaceportRegistryTests Tests/core/SpaceportRegistryTests.cpp)
 add_executable(OEMEconomicLocationRegistryTests Tests/core/EconomicLocationRegistryTests.cpp)
+add_executable(OEMEconomicLocationProfileTests Tests/core/EconomicLocationProfileTests.cpp)
+target_link_libraries(OEMEconomicLocationProfileTests PRIVATE OEMCore)
 add_executable(OEMCampaignResetTests Tests/core/CampaignResetTests.cpp)
 add_executable(OEMEconomicStationRegistryTests Tests/core/EconomicStationRegistryTests.cpp)
 add_executable(OEMPropellantPlanTests Tests/core/PropellantPlanTests.cpp)
@@ -169,6 +172,7 @@ add_test(NAME OEMMissionIssuerRegistryTests COMMAND OEMMissionIssuerRegistryTest
 add_test(NAME OEMMissionEconomicsTests COMMAND OEMMissionEconomicsTests)
 add_test(NAME OEMSpaceportRegistryTests COMMAND OEMSpaceportRegistryTests)
 add_test(NAME OEMEconomicLocationRegistryTests COMMAND OEMEconomicLocationRegistryTests)
+add_test(NAME OEMEconomicLocationProfileTests COMMAND OEMEconomicLocationProfileTests)
 add_test(NAME OEMCampaignResetTests COMMAND OEMCampaignResetTests)
 add_test(NAME OEMEconomicStationRegistryTests COMMAND OEMEconomicStationRegistryTests)
 add_test(NAME OEMPropellantPlanTests COMMAND OEMPropellantPlanTests)
