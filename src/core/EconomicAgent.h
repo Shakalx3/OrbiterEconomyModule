@@ -2,6 +2,7 @@
 #define OEM_CORE_ECONOMIC_AGENT_H
 #include "Market.h"
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 namespace oem {
@@ -45,6 +46,8 @@ struct AgentTradeIntent {
 };
 class EconomicAgentBook {
 public:
+    void setLocationCommodityRoles(const std::map<std::string,std::set<std::string> >& producers,
+        const std::map<std::string,std::set<std::string> >& consumers);
     Result add(const EconomicAgent& agent);
     const std::vector<EconomicAgent>& agents() const;
     Result planDueTrades(SimulationSeconds now, const CargoCatalog& catalog,
@@ -60,6 +63,8 @@ private:
     std::map<std::string,std::size_t> indexes_;
     std::vector<EconomicAgent> agents_;
     std::map<std::string,std::string> appliedOperations_;
+    std::map<std::string,std::set<std::string> > producerCommodities_;
+    std::map<std::string,std::set<std::string> > consumerCommodities_;
 };
 }
 #endif
