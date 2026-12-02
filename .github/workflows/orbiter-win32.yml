@@ -1,0 +1,34 @@
+name: OEM Orbiter Win32 DLL
+
+on:
+  push:
+    branches:
+      - feature/fleet-ownership-reconciliation
+  workflow_dispatch:
+
+jobs:
+  build-orbiter-dll:
+    runs-on: windows-latest
+    steps:
+      - name: Check out current source
+        uses: actions/checkout@v4
+      - name: Check out bundled Orbiter SDK
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          path: sdk-source
+      - name: Install SDK into expected build path
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path SDK | Out-Null
+          Copy-Item -Recurse -Force sdk-source/SDK/Orbitersdk SDK/Orbitersdk
+      - name: Configure Win32 build
+        run: cmake -S . -B build-win32 -A Win32 -DORBITER_SDK_ROOT="$env:GITHUB_WORKSPACE/SDK/Orbitersdk"
+      - name: Build Orbiter DLL
+        run: cmake --build build-win32 --config Release --target OEMLandingBridge --parallel
+      - name: Publish test DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: OEMLandingBridge-Win32
+          path: build-win32/Release/OEMLandingBridge.dll
+          if-no-files-found: error
