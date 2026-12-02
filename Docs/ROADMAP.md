@@ -11,8 +11,8 @@
 
 1. **Roadmap and validation cleanup** — keep completion marks aligned with confirmed in-game behavior; finish only the remaining targeted edge-case checks (ship sale at both location types, missing/renamed vessel recovery, and untested transfer rejection/docking cases).
 2. **Maintenance balancing** — observe wear and repair costs over longer flights, tune the configurable rates, and only then consider condition-based engine or handling penalties.
-3. **Economic organizations** — expand the existing background-agent roster with varied suppliers, carriers, customers, and competitors; retain the current simulation and journal model without adding a separate activity-control or history UI subsystem.
-4. **Mission issuers and reputation** — add a larger roster of organizations that issue contracts, stable issuer identities, and independent reputation; then use issuer identity/reputation when generating and settling missions.
+3. **Economic organizations** — expand the existing background-agent roster with varied suppliers, carriers, customers, and competitors; retain the current simulation and journal model without adding a separate activity-control or history UI subsystem. The initial multi-organization roster and stable mission-issuer identities are now implemented; next verify the trade variety and expand issuer-aware mission behavior.
+4. **Mission issuers and reputation** — complete organization-specific issuer identities and independent reputation in generated and settled missions; then broaden mission objectives and abstract simulation-resolved missions.
 5. **Unified OEM interface** — consolidate the existing MFD functions into one navigable interface while preserving transaction safeguards and the 35-character line limit.
 
 
@@ -170,10 +170,10 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [ ] Keep mission definition, generated mission instance, objective, conditions, reward, penalty, issuer/reputation, and journal/persistence as separate extensible concepts.
 - [x] Persist delivery and independent-objective board offers and per-location generation state separately; daily refresh is based on Orbiter simulation time, while accepted mission state and objective evidence/payouts replay idempotently from the global economy journal.
 - [x] On mission failure, apply both a monetary penalty and a reputation reduction. Declining an unaccepted offer has no penalty; cancellation/failure rules for accepted contracts must be explicit per mission. Runtime-validated in Orbiter 2010, including scenario reload.
-- [ ] Track reputation independently for each organization/issuer; use it to influence future mission availability and offer quality, without implying the issuer is a physical NPC vessel.
+- [ ] Track reputation independently for each organization/issuer; use it to influence future mission availability and offer quality, without implying the issuer is a physical NPC vessel. Stable default issuer identities are now assigned by canonical location class/body, while explicit `mission_issuers.cfg` mappings take precedence.
   - [ ] Add stable issuer IDs to delivery and independent mission definitions and persist them in the global journal with backward-compatible replay of legacy records.
   - [ ] Apply expiry penalties to the company account while applying reputation changes only to the issuing organization; keep company-wide reputation separate.
-  - [ ] Give generated offers explicit issuer identities, then use issuer reputation to weight mission availability and procedural offer quality without changing already-published offers.
+  - [ ] Give generated offers explicit issuer identities, then use issuer reputation to weight mission availability and procedural offer quality without changing already-published offers. Default issuer groups now include Terran logistics, lunar authority, Mars industry, orbital commerce, and frontier development.
 - [x] Use Orbiter simulation time for deadlines and mission timing; never use wall-clock time.
 
 ### Primary resources, starter stock, and background production — in progress
@@ -197,7 +197,8 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Distinguish abstract economic stock movement from physical vessel cargo and player CargoManifest transfers. Background trades use the OEM-AGENT identity and never create or move an Orbiter vessel.
 - [x] Use simulation time for trade scheduling. Activity is rate-limited in wall time, while due checks use simulation timestamps; journal replay prevents duplicate transactions after reload.
 - [x] Persist agent definitions/opening state in versioned economic_agents.cfg and replay balances, inventory, cargo origin/cost basis, and activity timestamps from the global economy journal.
-- [ ] Expand the default agent roster beyond the initial interplanetary trader: add distinct suppliers, customers, carriers, and competitors with varied operating regions, cargo policies, and activity cadence. Preserve deterministic transactions, bounded stock, and journal replay.
+- [x] Expand the default agent roster from one trader to four named economic organizations with distinct home locations, opening balances, cargo-policy partitions, and activity intervals. Merge missing default organizations into existing opening profiles before journal replay without overwriting existing records.
+- [ ] Runtime-test that the expanded roster produces varied trade flows across orbital stations and planetary spaceports without exhausting essential inventories or creating persistent deadlocks.
 - [x] Replace the fixed inter-location wait with distance-aware transit estimates: same-body spaceports use great-circle surface distance; other routes use current Orbiter global endpoint separation as an explicitly abstract straight-line estimate. Transit uses a nominal 10 km/s economic speed and never falls below the agent activity interval.
 - [ ] Validate that the expanded agent roster produces varied but stable trade flows across orbital stations and planetary spaceports without exhausting essential inventories or creating persistent deadlocks.
 
