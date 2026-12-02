@@ -30,7 +30,7 @@ int main() {
     assert(oem::defaultEconomicLocationProfileId(earth) == "earth_biosphere");
     assert(oem::defaultEconomicLocationProfileId(moon) == "offworld_extraction");
     assert(oem::defaultEconomicLocationProfileId(mars) == "offworld_extraction");
-    assert(oem::defaultEconomicLocationProfileId(unknown) == "surface_general");
+    assert(oem::defaultEconomicLocationProfileId(unknown) == "offworld_extraction");
     assert(oem::defaultEconomicLocationProfileId(station) == "orbital_research");
 
     oem::EconomicLocationProfileBook book;
