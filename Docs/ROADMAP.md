@@ -1,9 +1,21 @@
+## Economic specialization of locations (new design requirement)
+
+- [ ] Introduce explicit, versioned economic profiles for registered locations. Profile selection must use location kind, celestial body and optional local industry tags; do not infer a complete industrial economy from Orbiter body properties alone.
+- [ ] Earth surface bases default to life-support and biosphere production: food, medical supplies, oxygen and water. They may import industrial feedstock and specialist components.
+- [ ] Surface bases on other planets and moons default to local extraction: body-appropriate ores, metals, minerals, water/ice and other raw resources. Define resource availability per celestial body rather than granting every resource everywhere.
+- [ ] Orbital stations default to scientific and advanced-industry roles: electronics, instruments, precision components and other high-technology goods. Their recipes should consume imported/extracted materials and intermediate components.
+- [ ] Preserve explicit exceptions and future special facilities: shipyards, heavy factories, research labs, refineries and specialist outposts can override the default profile without changing the location's physical identity.
+- [ ] Apply each profile consistently to opening stock, renewable primary-resource sources, production recipes, market prices/availability and background-agent demand/supply. A location must not receive every recipe and every natural resource by default.
+- [ ] Ensure production chains have viable inputs and sinks across the network. Avoid both infinite self-sufficiency and deadlocks where a location cannot obtain an essential imported input.
+- [ ] Persist profile assignment and generated opening stock deterministically. Never reroll or overwrite a location with existing stock or journal history; preserve existing saves when profiles are introduced.
+- [ ] Runtime-test a representative Earth base, off-world mining base and orbital research station, checking stock, production, trade flows and save/reload recovery.
+
 ## Procedural planetary opening stock (planned)
 
-- [ ] On first registration of a planetary surface base, optionally generate its initial cargo stock from a deterministic, persisted planet-profile seed rather than leaving every new port empty.
-- [ ] Derive eligible cargo categories and quantity ranges from the celestial body's properties and a future explicit economy/biome/industry profile; use bounded randomness only within those rules.
+- [ ] Generate initial cargo stock from the selected location economic profile, not from one universal stock list.
+- [ ] Derive eligible cargo categories and quantity ranges from explicit body/industry profiles; use bounded deterministic generation only within those rules.
 - [ ] Persist the generated result in the normal per-location stock config so reloads never reroll it; never regenerate or overwrite an existing stock file or a location with prior transactions.
-- [ ] Keep a configurable empty-stock mode and make generated starting stock clearly distinguishable from physically loaded vessel cargo. Do not infer real industrial output from Orbiter properties alone.
+- [ ] Keep a configurable empty-stock mode and distinguish generated economic stock from physically loaded vessel cargo.
 
 # Roadmap
 
@@ -11,7 +23,7 @@
 
 1. **Roadmap and validation cleanup** — keep completion marks aligned with confirmed in-game behavior; finish only the remaining targeted edge-case checks (ship sale at both location types, missing/renamed vessel recovery, and untested transfer rejection/docking cases).
 2. **Maintenance balancing** — observe wear and repair costs over longer flights, tune the configurable rates, and only then consider condition-based engine or handling penalties.
-3. **Economic organizations** — expand the existing background-agent roster with varied suppliers, carriers, customers, and competitors; retain the current simulation and journal model without adding a separate activity-control or history UI subsystem. The initial multi-organization roster and stable mission-issuer identities are now implemented; next verify the trade variety and expand issuer-aware mission behavior.
+3. **Economic location specialization** — implement explicit Earth/off-world/orbital profiles across starter stock, extraction, recipes, prices and agent behavior; then validate cross-location supply chains and trade. The four-agent roster remains a starting framework, not a substitute for location-specific economic roles.
 4. **Mission issuers and reputation** — complete organization-specific issuer identities and independent reputation in generated and settled missions; then broaden mission objectives and abstract simulation-resolved missions.
 5. **Unified OEM interface** — consolidate the existing MFD functions into one navigable interface while preserving transaction safeguards and the 35-character line limit.
 
@@ -184,7 +196,8 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Add durable primary-production records to the global economy journal; replay adds stock exactly once, and duplicate operation IDs cannot create cargo twice.
 - [x] Recover each source's last committed production timestamp from the global journal before scheduling resumes; reject source-definition conflicts and prevent an early extra cycle after a crash between journal commit and config save.
 - [x] Apply configured one-time starter stock only to empty, history-free location inventories; preserve non-empty or journal-backed stock, clear the consumed opening quantity, and refuse to recreate a missing baseline if the global journal already references that location.
-- [ ] Configure initial resource profiles and renewable sources for appropriate planetary bases, orbital stations, and resource regions; keep resource types and rates configurable.
+- [ ] Configure initial resource profiles and renewable sources according to location specialization: Earth life-support outputs; body-specific off-world extraction; orbital research/advanced-industry inputs and outputs. Keep resource types, quantities, cycle times and caps configurable.
+- [ ] Remove the current universal assignment of the same natural-resource sources and production recipes to every location; recipes must be enabled only where the economic profile supports that industry.
 - [x] Load primary-resource source definitions in the native bridge, commit due production using Orbiter simulation time, persist scheduler timestamps, and log each committed production cycle.
 
 ### Abstract economic agents and background trade — core implemented; controls and UI planned
@@ -198,6 +211,7 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Use simulation time for trade scheduling. Activity is rate-limited in wall time, while due checks use simulation timestamps; journal replay prevents duplicate transactions after reload.
 - [x] Persist agent definitions/opening state in versioned economic_agents.cfg and replay balances, inventory, cargo origin/cost basis, and activity timestamps from the global economy journal.
 - [x] Expand the default agent roster from one trader to four named economic organizations with distinct home locations, opening balances, cargo-policy partitions, and activity intervals. Merge missing default organizations into existing opening profiles before journal replay without overwriting existing records.
+- [ ] Specialize agent policies and route choices around the production/consumption profiles of locations: agents should connect terrestrial life-support producers, off-world resource exporters and orbital technology consumers rather than trading an arbitrary equal mix of every cargo.
 - [ ] Runtime-test that the expanded roster produces varied trade flows across orbital stations and planetary spaceports without exhausting essential inventories or creating persistent deadlocks.
 - [x] Replace the fixed inter-location wait with distance-aware transit estimates: same-body spaceports use great-circle surface distance; other routes use current Orbiter global endpoint separation as an explicitly abstract straight-line estimate. Transit uses a nominal 10 km/s economic speed and never falls below the agent activity interval.
 - [ ] Validate that the expanded agent roster produces varied but stable trade flows across orbital stations and planetary spaceports without exhausting essential inventories or creating persistent deadlocks.
