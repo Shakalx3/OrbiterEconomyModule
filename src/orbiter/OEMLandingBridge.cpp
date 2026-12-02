@@ -85,6 +85,54 @@ bool addBuiltInMarketCommodities(oem::CargoCatalog& catalog) {
     return true;
 }
 
+bool ensureDefaultEconomicAgentRoster(oem::EconomicAgentBook& book,
+        const std::vector<oem::EconomicLocation>& locations,
+        const oem::CargoCatalog& catalog, bool& changed) {
+    changed = false;
+    if (locations.size() < 2 || catalog.entries().empty()) return true;
+    const char* agentIds[] = {
+        "terran-logistics", "lunar-freight", "mars-trading", "solar-commerce"
+    };
+    const char* agentNames[] = {
+        "Terran Logistics", "Lunar Freight Cooperative",
+        "Mars Trading Combine", "Solar Commerce Network"
+    };
+    for (std::size_t a = 0; a < 4; ++a) {
+        bool exists = false;
+        for (std::size_t i = 0; i < book.agents().size(); ++i)
+            if (book.agents()[i].agentId == agentIds[a]) { exists = true; break; }
+        if (exists) continue;
+        oem::EconomicAgent agent;
+        agent.agentId = agentIds[a];
+        agent.displayName = agentNames[a];
+        agent.role = oem::AGENT_COMPETITOR;
+        agent.homeLocationId = locations[a % locations.size()].storageId;
+        agent.balance = 30000 + (oem::Credits)(a * 10000);
+        agent.activityInterval = (oem::SimulationSeconds)(86400 * (a + 1));
+        for (std::size_t l = 0; l < locations.size(); ++l)
+            agent.operatingLocationIds.push_back(locations[l].storageId);
+        for (std::size_t i = 0; i < catalog.entries().size(); ++i) {
+            if (i % 4 != a) continue;
+            oem::AgentCargoPolicy policy;
+            policy.cargoId = catalog.entries()[i].cargoId;
+            policy.targetQuantity = 12 + (long long)(a * 4);
+            policy.maximumBuyPrice = LLONG_MAX;
+            policy.minimumSellPrice = 0;
+            agent.cargoPolicies.push_back(policy);
+        }
+        const oem::Result added = book.add(agent);
+        if (!added.ok) {
+            char error[512];
+            sprintf(error, "OEM Agents: default organization initialization failed (%s): %s",
+                    added.code.c_str(), added.message.c_str());
+            oapiWriteLog(error);
+            return false;
+        }
+        changed = true;
+    }
+    return true;
+}
+
 long long builtInOpeningQuantity(const std::string& cargoId) {
     if (cargoId == "WATER") return 120;
     if (cargoId == "OXYGEN") return 100;
@@ -4100,48 +4148,7 @@ private:
         DWORD agentAttributes = GetFileAttributesA(economicAgentsPath_.c_str());
         if (agentAttributes == INVALID_FILE_ATTRIBUTES) {
             economicAgents_ = oem::EconomicAgentBook();
-            if (economicLocations_.entries().size() >= 2 && !openingCatalog.entries().empty()) {
-                // Seed a small, deterministic organization roster only for a
-                // genuinely new installation. Existing agent profiles and the
-                // journal remain authoritative and are never silently expanded.
-                const char* agentIds[] = {
-                    "terran-logistics", "lunar-freight", "mars-trading",
-                    "solar-commerce"
-                };
-                const char* agentNames[] = {
-                    "Terran Logistics", "Lunar Freight Cooperative",
-                    "Mars Trading Combine", "Solar Commerce Network"
-                };
-                for (std::size_t a = 0; a < 4; ++a) {
-                    oem::EconomicAgent agent;
-                    agent.agentId = agentIds[a];
-                    agent.displayName = agentNames[a];
-                    agent.role = oem::AGENT_COMPETITOR;
-                    agent.homeLocationId = economicLocations_.entries()[a % economicLocations_.entries().size()].storageId;
-                    agent.balance = 30000 + (oem::Credits)(a * 10000);
-                    agent.activityInterval = (oem::SimulationSeconds)(86400 * (a + 1));
-                    for (std::size_t l = 0; l < economicLocations_.entries().size(); ++l)
-                        agent.operatingLocationIds.push_back(economicLocations_.entries()[l].storageId);
-                    for (std::size_t i = 0; i < openingCatalog.entries().size(); ++i) {
-                        if (i % 4 != a) continue;
-                        oem::AgentCargoPolicy policy;
-                        policy.cargoId = openingCatalog.entries()[i].cargoId;
-                        policy.targetQuantity = 12 + (long long)(a * 4);
-                        policy.maximumBuyPrice = LLONG_MAX;
-                        policy.minimumSellPrice = 0;
-                        agent.cargoPolicies.push_back(policy);
-                    }
-                    const oem::Result added = economicAgents_.add(agent);
-                    if (!added.ok) {
-                        char error[512];
-                        sprintf(error, "OEM Agents: default organization initialization failed (%s): %s",
-                                added.code.c_str(), added.message.c_str());
-                        oapiWriteLog(error);
-                        return false;
-                    }
-                }
-            }
-            const oem::Result created = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
+                        const oem::Result created = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
             if (!created.ok) {
                 char error[512]; sprintf(error, "OEM Agents: could not create economic_agents.cfg (%s): %s", created.code.c_str(), created.message.c_str());
                 oapiWriteLog(error); return false;
@@ -4151,6 +4158,22 @@ private:
             if (!loaded.ok) {
                 char error[512]; sprintf(error, "OEM Agents: configuration failed (%s): %s", loaded.code.c_str(), loaded.message.c_str());
                 oapiWriteLog(error); return false;
+            }
+        }
+        // Add only missing built-in organizations to older profiles. This is
+        // an opening-profile migration performed before journal replay; existing
+        // balances, inventories, policies, and committed trades are preserved.
+        bool agentRosterChanged = false;
+        if (!ensureDefaultEconomicAgentRoster(economicAgents_, economicLocations_.entries(),
+                openingCatalog, agentRosterChanged)) return false;
+        if (agentRosterChanged) {
+            const oem::Result savedRoster = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
+            if (!savedRoster.ok) {
+                char error[512];
+                sprintf(error, "OEM Agents: could not extend economic_agents.cfg (%s): %s",
+                        savedRoster.code.c_str(), savedRoster.message.c_str());
+                oapiWriteLog(error);
+                return false;
             }
         }
         char agentConfigSummary[256];
