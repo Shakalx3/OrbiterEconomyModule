@@ -4118,8 +4118,8 @@ private:
                     agent.displayName = agentNames[a];
                     agent.role = oem::AGENT_COMPETITOR;
                     agent.homeLocationId = economicLocations_.entries()[a % economicLocations_.entries().size()].storageId;
-                    agent.balance = 30000 + (Credits)(a * 10000);
-                    agent.activityInterval = (SimulationSeconds)(86400 * (a + 1));
+                    agent.balance = 30000 + (oem::Credits)(a * 10000);
+                    agent.activityInterval = (oem::SimulationSeconds)(86400 * (a + 1));
                     for (std::size_t l = 0; l < economicLocations_.entries().size(); ++l)
                         agent.operatingLocationIds.push_back(economicLocations_.entries()[l].storageId);
                     for (std::size_t i = 0; i < openingCatalog.entries().size(); ++i) {
