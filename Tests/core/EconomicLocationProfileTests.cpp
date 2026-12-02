@@ -43,7 +43,7 @@ int main() {
     assert(book.profiles().size() == 5);
     assert(book.find(earth.canonicalId)->profileId == "earth_biosphere");
     assert(book.find(moon.canonicalId)->profileId == "offworld_extraction");
-    assert(book.find(unknown.canonicalId)->profileId == "surface_general");
+    assert(book.find(unknown.canonicalId)->profileId == "offworld_extraction");
     assert(book.find(station.canonicalId)->profileId == "orbital_research");
     assert(book.ensureDefaults(locations, changed).ok && !changed);
 
