@@ -237,6 +237,33 @@ jobs:
             OEMData/shipyard_catalog.cfg
           if-no-files-found: error
           retention-days: 14
+      - name: Publish economic-specialization test release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/economic-location-specialization'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne $env:GITHUB_SHA) { throw "DLL source revision mismatch: expected $env:GITHUB_SHA, got $actual" }
+          $tag = "oem-economic-specialization-test"
+          $title = "OEM Economic Specialization Test (pre-release)"
+          $notes = "Experimental Win32 Orbiter 2010 build for profile-driven economic locations, body-specific resource extraction, differentiated opening stock, production chains and specialized background traders. Built from commit $($env:GITHUB_SHA). Stop Orbiter before replacing OEMLandingBridge.dll. For a clean specialization test, back up and use a fresh OEMData campaign; this development branch intentionally does not migrate disposable test data. Default profiles: Earth surface biosphere, non-Earth surface extraction, orbital research. Explicit specialist profiles include shipyard, heavy_factory, research_lab, refinery and specialist_outpost. The built-in catalogue includes life support, ICE, ORE, MINERALS, ALLOYS, COMPONENTS, INSTRUMENTS and CHEMICALS. Unsupported celestial bodies receive no fabricated deposits. CI confirms portable tests and Win32 compilation; in-simulator economic balance and multi-day trade behavior still require runtime validation."
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --title $title --notes $notes --target $env:GITHUB_SHA --prerelease
+            if ($LASTEXITCODE -ne 0) { throw "Could not update specialization release metadata" }
+            gh release upload $tag OEMLandingBridge.dll OEMData\shipyard_catalog.cfg --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $tag OEMLandingBridge.dll OEMData\shipyard_catalog.cfg --repo $env:GITHUB_REPOSITORY --title $title --notes $notes --target $env:GITHUB_SHA --prerelease
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Could not publish specialization test release" }
+          $published = gh release view $tag --repo $env:GITHUB_REPOSITORY --json targetCommitish,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify specialization release" }
+          if ($published.targetCommitish -ne $env:GITHUB_SHA) { throw "Release target does not match built source commit" }
+          $asset = $published.assets | Where-Object { $_.name -eq "OEMLandingBridge.dll" } | Select-Object -First 1
+          if ($null -eq $asset -or [long]$asset.size -le 0) { throw "Published specialization DLL is missing or empty" }
+          Write-Host "Verified OEMLandingBridge.dll ($($asset.size) bytes) for commit $env:GITHUB_SHA"
       - name: Publish fleet-transfer test release
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/fleet-ownership-reconciliation'
         shell: pwsh
