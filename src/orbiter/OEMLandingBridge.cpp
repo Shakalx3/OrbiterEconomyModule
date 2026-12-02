@@ -93,6 +93,7 @@ bool addBuiltInMarketCommodities(oem::CargoCatalog& catalog) {
 
 bool ensureDefaultEconomicAgentRoster(oem::EconomicAgentBook& book,
         const std::vector<oem::EconomicLocation>& locations,
+        const oem::EconomicLocationProfileBook& profiles,
         const oem::CargoCatalog& catalog, bool& changed) {
     changed = false;
     if (locations.size() < 2 || catalog.entries().empty()) return true;
@@ -103,29 +104,64 @@ bool ensureDefaultEconomicAgentRoster(oem::EconomicAgentBook& book,
         "Terran Logistics", "Lunar Freight Cooperative",
         "Mars Trading Combine", "Solar Commerce Network"
     };
+    const char* policies[4][14] = {
+        {"FOOD","OXYGEN","WATER","MEDICAL","ELECTRONICS","CHEMICALS","MINERALS",0,0,0,0,0,0,0},
+        {"ICE","ORE","MINERALS","METALS","MACHINERY","WATER",0,0,0,0,0,0,0,0},
+        {"ORE","MINERALS","METALS","ICE","ALLOYS","MACHINERY",0,0,0,0,0,0,0,0},
+        {"WATER","OXYGEN","FOOD","METALS","ELECTRONICS","MACHINERY","MEDICAL",
+         "ICE","ORE","MINERALS","ALLOYS","COMPONENTS","INSTRUMENTS","CHEMICALS"}
+    };
     for (std::size_t a = 0; a < 4; ++a) {
         bool exists = false;
         for (std::size_t i = 0; i < book.agents().size(); ++i)
             if (book.agents()[i].agentId == agentIds[a]) { exists = true; break; }
         if (exists) continue;
+
         oem::EconomicAgent agent;
         agent.agentId = agentIds[a];
         agent.displayName = agentNames[a];
         agent.role = oem::AGENT_COMPETITOR;
-        agent.homeLocationId = locations[a % locations.size()].storageId;
         agent.balance = 30000 + (oem::Credits)(a * 10000);
         agent.activityInterval = (oem::SimulationSeconds)(86400 * (a + 1));
-        for (std::size_t l = 0; l < locations.size(); ++l)
-            agent.operatingLocationIds.push_back(locations[l].storageId);
-        for (std::size_t i = 0; i < catalog.entries().size(); ++i) {
-            if (i % 4 != a) continue;
+
+        for (std::size_t l = 0; l < locations.size(); ++l) {
+            const oem::EconomicLocation& location = locations[l];
+            const oem::EconomicLocationProfile* profile =
+                profiles.find(location.canonicalId);
+            if (!profile) continue;
+            const std::string& role = profile->profileId;
+            bool allowed = (a == 3);
+            if (a == 0)
+                allowed = role == "earth_biosphere" || role == "orbital_research" ||
+                    role == "specialist_outpost";
+            else if (a == 1)
+                allowed = role == "offworld_extraction" || role == "orbital_research" ||
+                    role == "refinery" || role == "heavy_factory";
+            else if (a == 2)
+                allowed = role == "offworld_extraction" || role == "earth_biosphere" ||
+                    role == "heavy_factory" || role == "refinery";
+            if (allowed && !location.storageId.empty() &&
+                std::find(agent.operatingLocationIds.begin(),
+                    agent.operatingLocationIds.end(), location.storageId) ==
+                    agent.operatingLocationIds.end())
+                agent.operatingLocationIds.push_back(location.storageId);
+        }
+        // A profile-specific organization is useful only when it can trade
+        // between at least two distinct locations.
+        if (agent.operatingLocationIds.size() < 2) continue;
+        agent.homeLocationId = agent.operatingLocationIds[0];
+
+        for (std::size_t p = 0; p < 14 && policies[a][p]; ++p) {
+            oem::CargoDefinition definition;
+            if (!catalog.find(policies[a][p], definition)) continue;
             oem::AgentCargoPolicy policy;
-            policy.cargoId = catalog.entries()[i].cargoId;
+            policy.cargoId = policies[a][p];
             policy.targetQuantity = 12 + (long long)(a * 4);
             policy.maximumBuyPrice = LLONG_MAX;
             policy.minimumSellPrice = 0;
             agent.cargoPolicies.push_back(policy);
         }
+        if (agent.cargoPolicies.empty()) continue;
         const oem::Result added = book.add(agent);
         if (!added.ok) {
             char error[512];
@@ -4435,7 +4471,7 @@ private:
         // balances, inventories, policies, and committed trades are preserved.
         bool agentRosterChanged = false;
         if (!ensureDefaultEconomicAgentRoster(economicAgents_, economicLocations_.entries(),
-                openingCatalog, agentRosterChanged)) return false;
+                economicLocationProfiles_, openingCatalog, agentRosterChanged)) return false;
         if (agentRosterChanged) {
             const oem::Result savedRoster = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
             if (!savedRoster.ok) {
