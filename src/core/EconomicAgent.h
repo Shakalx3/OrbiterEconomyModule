@@ -58,7 +58,7 @@ public:
         const std::map<std::string,std::map<std::string,SimulationSeconds> >& routeTravelTimes,
         std::vector<AgentTradeIntent>& intents, bool requireRouteTravelTime) const;
     Result applyTrade(const AgentTradeIntent& intent, const CargoCatalog& catalog,
-        std::map<std::string,CargoServiceInventory>& locations);
+        std::map<std::string,CargoServiceInventory>& locations, bool verifyCurrentMarketQuote = true);
 private:
     std::map<std::string,std::size_t> indexes_;
     std::vector<EconomicAgent> agents_;
