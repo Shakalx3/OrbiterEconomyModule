@@ -133,8 +133,9 @@ Result EconomicAgentBook::applyTrade(const AgentTradeIntent& intent,const CargoC
  if(!policy)return Result::failure("AGENT_CARGO_POLICY","Agent has no policy for this cargo.");
  CargoDefinition def;if(!catalog.find(intent.cargoId,def))return Result::failure("AGENT_CARGO_UNKNOWN","Agent trade cargo is absent from the catalogue.");
  const long long held=nextAgent.inventory.count(intent.cargoId)?nextAgent.inventory.find(intent.cargoId)->second:0;
+ const long long stock=li->second.quantity(intent.cargoId);
  if(verifyCurrentMarketQuote){
-  const long long stock=li->second.quantity(intent.cargoId);Credits expectedPrice=0;MarketPricingBook pricing;
+  Credits expectedPrice=0;MarketPricingBook pricing;
   const MarketSide marketSide=intent.side==AGENT_BUYS_FROM_LOCATION?MARKET_BUY_FROM_STATION:MARKET_SELL_TO_STATION;
   Result priced=pricing.unitPriceForSide(def,stock,marketSide,expectedPrice);if(!priced.ok)return priced;
   expectedPrice=roleAdjustedPrice(expectedPrice,producerCommodities_,consumerCommodities_,intent.locationId,intent.cargoId);
