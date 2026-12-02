@@ -4148,7 +4148,7 @@ private:
         DWORD agentAttributes = GetFileAttributesA(economicAgentsPath_.c_str());
         if (agentAttributes == INVALID_FILE_ATTRIBUTES) {
             economicAgents_ = oem::EconomicAgentBook();
-                        const oem::Result created = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
+            const oem::Result created = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
             if (!created.ok) {
                 char error[512]; sprintf(error, "OEM Agents: could not create economic_agents.cfg (%s): %s", created.code.c_str(), created.message.c_str());
                 oapiWriteLog(error); return false;
