@@ -41,6 +41,7 @@ Role values: `1=SUPPLIER`, `2=CUSTOMER`, `3=CARRIER`, `4=COMPETITOR`. Boolean fi
 - A supplier can sell only cargo already present in its agent inventory.
 - A competitor or carrier can buy and then sell at a different operating location.
 - A sale is considered only when the destination's current sell-to-station quote covers the recorded purchase cost and the configured minimum sale price.
+- Producer locations apply a 35% quote discount; consumer locations apply an 80% demand premium. This wider spread is intentional: it gives abstract traders a viable margin between source and sink markets while preserving stock-driven dynamic pricing.
 - The station inventory is debited/credited by a normal cargo inventory transfer. Agent inventory and balance are updated in the same journalled transaction.
 - No physical Orbiter vessel is created. An abstract sale is not a claim that a vessel flew or docked.
 
