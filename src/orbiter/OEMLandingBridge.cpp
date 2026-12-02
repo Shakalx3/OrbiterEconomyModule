@@ -1105,6 +1105,30 @@ public:
             "Orbiter resource values do not match the prepared transaction; no automatic correction was attempted.");
     }
 
+    bool locationProducesCargo(const std::string& serviceId, const std::string& cargoId) const {
+        const std::vector<oem::PrimaryResourceSource>& sources = primaryResources_.sources();
+        for (std::size_t i = 0; i < sources.size(); ++i)
+            if (sources[i].enabled && sources[i].locationId == serviceId &&
+                sources[i].cargoId == cargoId) return true;
+        const std::vector<oem::ProductionRecipe>& recipes = productionRecipes_.recipes();
+        for (std::size_t i = 0; i < recipes.size(); ++i) {
+            if (!recipes[i].enabled || recipes[i].locationId != serviceId) continue;
+            for (std::size_t j = 0; j < recipes[i].outputs.size(); ++j)
+                if (recipes[i].outputs[j].cargoId == cargoId) return true;
+        }
+        return false;
+    }
+
+    bool locationConsumesCargo(const std::string& serviceId, const std::string& cargoId) const {
+        const std::vector<oem::ProductionRecipe>& recipes = productionRecipes_.recipes();
+        for (std::size_t i = 0; i < recipes.size(); ++i) {
+            if (!recipes[i].enabled || recipes[i].locationId != serviceId) continue;
+            for (std::size_t j = 0; j < recipes[i].inputs.size(); ++j)
+                if (recipes[i].inputs[j].cargoId == cargoId) return true;
+        }
+        return false;
+    }
+
     const oem::CargoCatalog* marketCatalog() const {
         return economyReady_ ? &cargoCatalog_ : 0;
     }
@@ -1117,7 +1141,17 @@ public:
         oem::Credits price = 0;
         const oem::Result priced = marketPricing_.unitPriceForSide(
             definition, stock->quantity(cargoId), side, price);
-        return priced.ok ? price : 0;
+        if (!priced.ok) return 0;
+        // Location specialization: own output is sold at a producer discount;
+        // imported inputs are expensive at locations that consume them.
+        const bool producer = locationProducesCargo(serviceId, cargoId);
+        const bool consumer = locationConsumesCargo(serviceId, cargoId);
+        long double factor = producer ? 0.65L : (consumer ? 1.30L : 1.0L);
+        const long double adjusted = (long double)price * factor;
+        if (adjusted > (long double)LLONG_MAX) return 0;
+        price = (oem::Credits)floor(adjusted + 0.5L);
+        if (price < 1) price = 1;
+        return price;
     }
 
     const oem::DeliveryContractBook& deliveryContractBook() const {
@@ -2416,10 +2450,24 @@ public:
             return oem::Result::failure("UNKNOWN_CARGO",
                 "The selected cargo is not present in the configured catalog.");
 
+        if (side == oem::MARKET_SELL_TO_STATION &&
+            locationProducesCargo(serviceId, cargoId))
+            return oem::Result::failure("MARKET_LOCAL_PRODUCER",
+                "This location already produces the selected cargo and does not import it.");
+
         oem::Credits dynamicUnitPrice = 0;
         const oem::Result priceResult = marketPricing_.unitPriceForSide(
             definition, inventory->second.quantity(cargoId), side, dynamicUnitPrice);
         if (!priceResult.ok) return priceResult;
+        const bool producer = locationProducesCargo(serviceId, cargoId);
+        const bool consumer = locationConsumesCargo(serviceId, cargoId);
+        const long double roleFactor = producer ? 0.65L : (consumer ? 1.30L : 1.0L);
+        const long double rolePrice = (long double)dynamicUnitPrice * roleFactor;
+        if (rolePrice > (long double)LLONG_MAX)
+            return oem::Result::failure("MARKET_PRICE_OVERFLOW",
+                "Location-specialized price exceeds the credit range.");
+        dynamicUnitPrice = (oem::Credits)floor(rolePrice + 0.5L);
+        if (dynamicUnitPrice < 1) dynamicUnitPrice = 1;
 
         long long maximumStationStock = (std::numeric_limits<long long>::max)();
         long long maximumQuantity = 0;
