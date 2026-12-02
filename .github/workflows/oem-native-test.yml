@@ -20,6 +20,8 @@ on:
       - "src/core/EconomicLocationRegistry.cpp"
       - "src/core/EconomicLocationProfile.h"
       - "src/core/EconomicLocationProfile.cpp"
+      - "src/core/EconomicLocationProfile.h"
+      - "src/core/EconomicLocationProfile.cpp"
       - "src/core/EconomicStationRegistry.h"
       - "src/core/EconomicStationRegistry.cpp"
       - "src/core/SpaceportLanding.h"
