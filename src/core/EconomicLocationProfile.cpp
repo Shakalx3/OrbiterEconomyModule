@@ -53,6 +53,88 @@ bool replaceFile(const std::string& from, const std::string& to) {
 EconomicLocationProfile::EconomicLocationProfile()
     : canonicalLocationId(), profileId() {}
 
+EconomicResourceRule::EconomicResourceRule()
+    : cargoId(), unitsPerCycle(0), maximumStock(0), openingStock(0) {}
+
+namespace {
+std::string normalizedBodyName(const std::string& value) {
+    std::string result(value);
+    for (std::size_t i = 0; i < result.size(); ++i)
+        if (result[i] >= 'A' && result[i] <= 'Z')
+            result[i] = (char)(result[i] - 'A' + 'a');
+    return result;
+}
+void addResourceRule(std::vector<EconomicResourceRule>& rules,
+        const char* cargo, long long rate, long long cap, long long opening) {
+    EconomicResourceRule rule;
+    rule.cargoId = cargo;
+    rule.unitsPerCycle = rate;
+    rule.maximumStock = cap;
+    rule.openingStock = opening;
+    rules.push_back(rule);
+}
+}
+
+std::vector<EconomicResourceRule> defaultEconomicResourceRules(
+        const std::string& profileId, const std::string& celestialBody) {
+    std::vector<EconomicResourceRule> rules;
+    if (profileId == "earth_biosphere") {
+        if (normalizedBodyName(celestialBody) == "earth")
+            addResourceRule(rules, "WATER", 20, 600, 120);
+        return rules;
+    }
+    if (profileId != "offworld_extraction") return rules;
+
+    const std::string body = normalizedBodyName(celestialBody);
+    if (body == "moon") {
+        addResourceRule(rules, "ICE", 12, 360, 72);
+        addResourceRule(rules, "ORE", 5, 300, 60);
+        addResourceRule(rules, "MINERALS", 3, 240, 36);
+    } else if (body == "mars") {
+        addResourceRule(rules, "ICE", 8, 240, 48);
+        addResourceRule(rules, "ORE", 7, 420, 84);
+        addResourceRule(rules, "MINERALS", 8, 480, 96);
+    } else if (body == "mercury") {
+        addResourceRule(rules, "ORE", 12, 720, 120);
+        addResourceRule(rules, "MINERALS", 8, 480, 80);
+    } else if (body == "venus") {
+        addResourceRule(rules, "ORE", 4, 240, 40);
+        addResourceRule(rules, "MINERALS", 12, 720, 120);
+    } else if (body == "phobos" || body == "deimos") {
+        addResourceRule(rules, "ORE", 8, 480, 80);
+        addResourceRule(rules, "MINERALS", 10, 600, 100);
+    } else if (body == "io") {
+        addResourceRule(rules, "ORE", 10, 600, 100);
+        addResourceRule(rules, "MINERALS", 10, 600, 100);
+    } else if (body == "europa") {
+        addResourceRule(rules, "ICE", 16, 960, 160);
+        addResourceRule(rules, "MINERALS", 4, 240, 40);
+    } else if (body == "ganymede" || body == "callisto") {
+        addResourceRule(rules, "ICE", 14, 840, 140);
+        addResourceRule(rules, "MINERALS", 6, 360, 60);
+    } else if (body == "titan") {
+        addResourceRule(rules, "ICE", 12, 720, 120);
+        addResourceRule(rules, "MINERALS", 8, 480, 80);
+    } else if (body == "enceladus") {
+        addResourceRule(rules, "ICE", 18, 1080, 180);
+        addResourceRule(rules, "MINERALS", 3, 180, 30);
+    } else if (body == "triton") {
+        addResourceRule(rules, "ICE", 14, 840, 140);
+        addResourceRule(rules, "MINERALS", 5, 300, 50);
+    } else if (body == "ceres") {
+        addResourceRule(rules, "ICE", 8, 480, 80);
+        addResourceRule(rules, "ORE", 8, 480, 80);
+        addResourceRule(rules, "MINERALS", 8, 480, 80);
+    } else if (body == "mimas" || body == "rhea" || body == "dione" ||
+               body == "iapetus" || body == "oberon" || body == "titania" ||
+               body == "ariel" || body == "umbriel" || body == "miranda" ||
+               body == "charon") {
+        addResourceRule(rules, "ICE", 8, 480, 80);
+        addResourceRule(rules, "MINERALS", 5, 300, 50);
+    }
+    return rules;
+}
+
 std::string defaultEconomicLocationProfileId(const EconomicLocation& location) {
     if (location.kind == ECONOMIC_LOCATION_STATION) return "orbital_research";
     if (location.kind != ECONOMIC_LOCATION_SPACEPORT) return "surface_general";
