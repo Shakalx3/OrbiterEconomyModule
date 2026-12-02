@@ -14,6 +14,19 @@ struct EconomicLocationProfile {
     EconomicLocationProfile();
 };
 
+struct EconomicResourceRule {
+    std::string cargoId;
+    long long unitsPerCycle;
+    long long maximumStock;
+    long long openingStock;
+    EconomicResourceRule();
+};
+
+// Returns only resources supported by an explicit body geology rule. Unknown
+// bodies intentionally return an empty list rather than inheriting generic ores.
+std::vector<EconomicResourceRule> defaultEconomicResourceRules(
+    const std::string& profileId, const std::string& celestialBody);
+
 std::string defaultEconomicLocationProfileId(const EconomicLocation& location);
 bool isSupportedEconomicLocationProfileId(const std::string& profileId);
 
