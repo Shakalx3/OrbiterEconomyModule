@@ -71,12 +71,17 @@ bool addBuiltInMarketCommodities(oem::CargoCatalog& catalog) {
         fabs(entries[0].unitMassKg - 1.0) > 1.0e-9)
         return false;
 
-    const char* ids[] = {"WATER","OXYGEN","FOOD","METALS","ELECTRONICS","MACHINERY","MEDICAL"};
-    const char* names[] = {"Water","Oxygen","Food","Metals","Electronics","Machinery","Medical supplies"};
-    const double masses[] = {1.0,1.0,1.0,10.0,1.0,25.0,1.0};
-    const oem::Credits buys[] = {12,20,35,90,250,500,180};
-    const oem::Credits sells[] = {7,12,20,55,150,300,110};
-    for (std::size_t i = 0; i < 7; ++i) {
+    const char* ids[] = {"WATER","OXYGEN","FOOD","METALS","ELECTRONICS","MACHINERY","MEDICAL",
+        "ICE","ORE","MINERALS","ALLOYS","COMPONENTS","INSTRUMENTS","CHEMICALS"};
+    const char* names[] = {"Water","Oxygen","Food","Metals","Electronics","Machinery","Medical supplies",
+        "Water ice","Raw ore","Minerals","Metal alloys","Industrial components","Scientific instruments","Industrial chemicals"};
+    const double masses[] = {1.0,1.0,1.0,10.0,1.0,25.0,1.0,
+        1.0,10.0,5.0,12.0,2.0,3.0,1.0};
+    const oem::Credits buys[] = {12,20,35,90,250,500,180,
+        8,70,60,180,220,450,90};
+    const oem::Credits sells[] = {7,12,20,55,150,300,110,
+        4,40,35,110,130,270,55};
+    for (std::size_t i = 0; i < 14; ++i) {
         oem::CargoDefinition item;
         item.cargoId = ids[i]; item.displayName = names[i];
         item.unitMassKg = masses[i]; item.buyPrice = buys[i]; item.sellPrice = sells[i];
