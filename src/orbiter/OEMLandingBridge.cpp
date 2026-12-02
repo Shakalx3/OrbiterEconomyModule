@@ -493,6 +493,15 @@ bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::
     return true;
 }
 
+bool catalogHasCargoIds(const oem::CargoCatalog& catalog,
+                         const char* const* ids, std::size_t count) {
+    for(std::size_t i=0;i<count;++i) {
+        oem::CargoDefinition definition;
+        if(!catalog.find(ids[i],definition)) return false;
+    }
+    return true;
+}
+
 bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::CargoCatalog& catalog,
                                  const std::vector<oem::EconomicLocation>& locations,
                                  const oem::EconomicLocationProfileBook& profiles) {
@@ -503,12 +512,30 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
         if(location.empty() || !configured.insert(location).second) continue;
         const oem::EconomicLocationProfile* profile=profiles.find(place.canonicalId);
         if(!profile) continue;
-        const bool earthSurface=profile->profileId=="earth_biosphere";
-        const bool orbital=profile->profileId=="orbital_research";
-        if(!earthSurface && !orbital) continue;
 
-        if(earthSurface) {
-            oem::ProductionRecipe recipe;
+        const std::string& role=profile->profileId;
+        const char* earthGoods[]={"WATER","OXYGEN","FOOD","MINERALS","ELECTRONICS","CHEMICALS","MEDICAL"};
+        const char* orbitalGoods[]={"METALS","MACHINERY","CHEMICALS","ELECTRONICS","ALLOYS","INSTRUMENTS"};
+        const char* shipyardGoods[]={"METALS","ALLOYS","MACHINERY","ELECTRONICS","COMPONENTS"};
+        const char* factoryGoods[]={"ORE","MACHINERY","METALS","MINERALS","ALLOYS","COMPONENTS"};
+        const char* labGoods[]={"ELECTRONICS","ALLOYS","CHEMICALS","INSTRUMENTS"};
+        const char* refineryGoods[]={"ICE","WATER","MINERALS","CHEMICALS"};
+        const char* outpostGoods[]={"WATER","CHEMICALS","ELECTRONICS","MEDICAL"};
+        const char* const* required=0; std::size_t requiredCount=0;
+        if(role=="earth_biosphere"){required=earthGoods;requiredCount=7;}
+        else if(role=="orbital_research"){required=orbitalGoods;requiredCount=6;}
+        else if(role=="shipyard"){required=shipyardGoods;requiredCount=5;}
+        else if(role=="heavy_factory"){required=factoryGoods;requiredCount=6;}
+        else if(role=="research_lab"){required=labGoods;requiredCount=4;}
+        else if(role=="refinery"){required=refineryGoods;requiredCount=4;}
+        else if(role=="specialist_outpost"){required=outpostGoods;requiredCount=4;}
+        else continue;
+        // A custom cargo catalogue can omit optional industrial goods. Only
+        // create complete recipes; never leave a partially defined chain.
+        if(!catalogHasCargoIds(catalog,required,requiredCount)) continue;
+
+        oem::ProductionRecipe recipe;
+        if(role=="earth_biosphere") {
             recipe.locationId=location; recipe.recipeId="earth-electrolysis-"+location;
             recipe.cycleSeconds=86400;
             if(!addDefaultProductionMaterial(recipe,catalog,"WATER",10,false) ||
@@ -519,6 +546,7 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
             recipe.recipeId="earth-hydroponics-"+location; recipe.cycleSeconds=172800;
             if(!addDefaultProductionMaterial(recipe,catalog,"WATER",8,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"OXYGEN",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MINERALS",2,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"FOOD",5,true)) return false;
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
 
@@ -526,16 +554,83 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
             recipe.recipeId="earth-medical-"+location; recipe.cycleSeconds=259200;
             if(!addDefaultProductionMaterial(recipe,catalog,"WATER",5,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"CHEMICALS",2,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"MEDICAL",1,true)) return false;
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
-        } else {
-            // Orbital facilities specialize in advanced industry, not natural extraction.
-            oem::ProductionRecipe recipe;
+        } else if(role=="orbital_research") {
             recipe.locationId=location; recipe.recipeId="orbital-electronics-"+location;
             recipe.cycleSeconds=259200;
             if(!addDefaultProductionMaterial(recipe,catalog,"METALS",3,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"CHEMICALS",1,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="orbital-instruments-"+location; recipe.cycleSeconds=345600;
+            if(!addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"INSTRUMENTS",1,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        } else if(role=="shipyard") {
+            recipe.locationId=location; recipe.recipeId="shipyard-components-"+location;
+            recipe.cycleSeconds=345600;
+            if(!addDefaultProductionMaterial(recipe,catalog,"METALS",8,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",4,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"COMPONENTS",6,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        } else if(role=="heavy_factory") {
+            recipe.locationId=location; recipe.recipeId="factory-smelting-"+location;
+            recipe.cycleSeconds=172800;
+            if(!addDefaultProductionMaterial(recipe,catalog,"ORE",5,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"METALS",3,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="factory-alloys-"+location; recipe.cycleSeconds=259200;
+            if(!addDefaultProductionMaterial(recipe,catalog,"METALS",3,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MINERALS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",2,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="factory-components-"+location; recipe.cycleSeconds=345600;
+            if(!addDefaultProductionMaterial(recipe,catalog,"ALLOYS",3,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"COMPONENTS",2,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        } else if(role=="research_lab") {
+            recipe.locationId=location; recipe.recipeId="lab-instruments-"+location;
+            recipe.cycleSeconds=345600;
+            if(!addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"CHEMICALS",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"INSTRUMENTS",1,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        } else if(role=="refinery") {
+            recipe.locationId=location; recipe.recipeId="refinery-water-"+location;
+            recipe.cycleSeconds=86400;
+            if(!addDefaultProductionMaterial(recipe,catalog,"ICE",10,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"WATER",8,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="refinery-chemicals-"+location; recipe.cycleSeconds=172800;
+            if(!addDefaultProductionMaterial(recipe,catalog,"MINERALS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"WATER",4,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"CHEMICALS",3,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        } else if(role=="specialist_outpost") {
+            recipe.locationId=location; recipe.recipeId="outpost-medical-"+location;
+            recipe.cycleSeconds=259200;
+            if(!addDefaultProductionMaterial(recipe,catalog,"WATER",5,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"CHEMICALS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MEDICAL",1,true)) return false;
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
         }
     }
