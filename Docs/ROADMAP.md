@@ -7,14 +7,14 @@
 - [ ] Preserve explicit exceptions and future special facilities: shipyards, heavy factories, research labs, refineries and specialist outposts can override the default profile without changing the location's physical identity.
 - [ ] Apply each profile consistently to opening stock, renewable primary-resource sources, production recipes, market prices/availability and background-agent demand/supply. A location must not receive every recipe and every natural resource by default.
 - [ ] Ensure production chains have viable inputs and sinks across the network. Avoid both infinite self-sufficiency and deadlocks where a location cannot obtain an essential imported input.
-- [ ] Persist profile assignment and generated opening stock deterministically. Never reroll or overwrite a location with existing stock or journal history; preserve existing saves when profiles are introduced.
+- [ ] Persist profile assignment and generated opening stock deterministically within a new campaign. Profile/schema changes are allowed to require a clean OEMData reset during this development phase; no migration or backward compatibility with disposable test configurations is required.
 - [ ] Runtime-test a representative Earth base, off-world mining base and orbital research station, checking stock, production, trade flows and save/reload recovery.
 
 ## Procedural planetary opening stock (planned)
 
 - [ ] Generate initial cargo stock from the selected location economic profile, not from one universal stock list.
 - [ ] Derive eligible cargo categories and quantity ranges from explicit body/industry profiles; use bounded deterministic generation only within those rules.
-- [ ] Persist the generated result in the normal per-location stock config so reloads never reroll it; never regenerate or overwrite an existing stock file or a location with prior transactions.
+- [ ] Persist the generated result in the normal per-location stock config so reloads never reroll it. A new profile baseline starts from a clean OEMData set; old test stock files and journals are disposable and are not migrated.
 - [ ] Keep a configurable empty-stock mode and distinguish generated economic stock from physically loaded vessel cargo.
 
 # Roadmap
