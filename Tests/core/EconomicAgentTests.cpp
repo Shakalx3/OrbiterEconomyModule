@@ -61,6 +61,25 @@ int main(){
  assert(recoveredRouteBook.agents()[0].inventory.find("route-ore")->second==0);
  assert(recoveredRouteBook.agents()[0].balance==1060&&recoveredRouteBook.agents()[0].lastActivityTime==600);
  std::remove(routeJournalPath.c_str());
+ // Producer locations do not buy back their own output, while consumers
+ // pay the same role premium used by the player-facing market.
+ oem::CargoServiceInventory producerStock("Producer");assert(producerStock.setInitialStock("ore",100,1).ok);
+ oem::CargoServiceInventory consumerStock("Consumer");
+ std::map<std::string,oem::CargoServiceInventory> roleLocations;roleLocations["Producer"]=producerStock;roleLocations["Consumer"]=consumerStock;
+ oem::EconomicAgent roleBuyer;roleBuyer.agentId="role-buyer";roleBuyer.displayName="Role Buyer";roleBuyer.role=oem::AGENT_CUSTOMER;roleBuyer.homeLocationId="Producer";roleBuyer.operatingLocationIds.push_back("Producer");roleBuyer.balance=1000;roleBuyer.activityInterval=100;
+ oem::AgentCargoPolicy rolePolicy;rolePolicy.cargoId="ore";rolePolicy.targetQuantity=10;rolePolicy.maximumBuyPrice=100;roleBuyer.cargoPolicies.push_back(rolePolicy);
+ oem::EconomicAgentBook producerBook;assert(producerBook.add(roleBuyer).ok);
+ std::map<std::string,std::set<std::string> > producerRoles,consumerRoles;producerRoles["Producer"].insert("ore");
+ producerBook.setLocationCommodityRoles(producerRoles,consumerRoles);
+ std::vector<oem::AgentTradeIntent> producerIntents;
+ assert(producerBook.planDueTrades(100,catalog,roleLocations,producerIntents).ok&&producerIntents.empty());
+ oem::EconomicAgent seller;seller.agentId="role-seller";seller.displayName="Role Seller";seller.role=oem::AGENT_SUPPLIER;seller.homeLocationId="Producer";seller.operatingLocationIds.push_back("Producer");seller.operatingLocationIds.push_back("Consumer");seller.activityInterval=100;seller.inventory["ore"]=10;seller.cargoOriginLocation["ore"]="Producer";seller.cargoUnitCost["ore"]=1;
+ seller.cargoPolicies.push_back(rolePolicy);
+ oem::EconomicAgentBook consumerBook;assert(consumerBook.add(seller).ok);consumerRoles["Consumer"].insert("ore");
+ consumerBook.setLocationCommodityRoles(producerRoles,consumerRoles);
+ std::vector<oem::AgentTradeIntent> consumerIntents;
+ assert(consumerBook.planDueTrades(100,catalog,roleLocations,consumerIntents).ok&&consumerIntents.size()==1);
+ assert(consumerIntents[0].locationId=="Consumer"&&consumerIntents[0].side==oem::AGENT_SELLS_TO_LOCATION&&consumerIntents[0].unitPrice==9);
  // Agent trades are part of location history and prevent an opening-stock reseed.
  bool hasHistory=false;assert(journal.hasLocationHistory(path,"MoonBase",hasHistory).ok&&hasHistory);
  assert(journal.hasLocationCargoHistory(path,"MoonBase","ore",hasHistory).ok&&hasHistory);
