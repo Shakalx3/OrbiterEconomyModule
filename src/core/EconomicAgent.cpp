@@ -81,7 +81,9 @@ Result EconomicAgentBook::planDueTrades(SimulationSeconds now,const CargoCatalog
      std::map<std::string,CargoServiceInventory>::const_iterator loc=locations.find(locationId);
      if(loc==locations.end())continue;
      Credits quote=0;
-     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_SELL_TO_STATION,quote).ok)continue;\n     quote=roleAdjustedPrice(quote,producerCommodities_,consumerCommodities_,locationId,policy.cargoId);\n     if(locationProduces(producerCommodities_,locationId,policy.cargoId)||quote<minimum)continue;
+     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_SELL_TO_STATION,quote).ok)continue;
+     quote=roleAdjustedPrice(quote,producerCommodities_,consumerCommodities_,locationId,policy.cargoId);
+     if(locationProduces(producerCommodities_,locationId,policy.cargoId)||quote<minimum)continue;
      if(quote>bestPrice){bestPrice=quote;chosenLocation=locationId;chosenQuantity=std::min(held,policy.targetQuantity);}
     }
     if(!chosenLocation.empty()){
@@ -95,7 +97,9 @@ Result EconomicAgentBook::planDueTrades(SimulationSeconds now,const CargoCatalog
      std::map<std::string,CargoServiceInventory>::const_iterator loc=locations.find(locationId);
      if(loc==locations.end()||loc->second.quantity(policy.cargoId)<=0)continue;
      Credits quote=0;
-     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_BUY_FROM_STATION,quote).ok)continue;\n     quote=roleAdjustedPrice(quote,producerCommodities_,consumerCommodities_,locationId,policy.cargoId);\n     if(locationProduces(producerCommodities_,locationId,policy.cargoId)||quote>policy.maximumBuyPrice||quote>=bestPrice)continue;
+     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_BUY_FROM_STATION,quote).ok)continue;
+     quote=roleAdjustedPrice(quote,producerCommodities_,consumerCommodities_,locationId,policy.cargoId);
+     if(locationProduces(producerCommodities_,locationId,policy.cargoId)||quote>policy.maximumBuyPrice||quote>=bestPrice)continue;
      long long quantity=std::min(policy.targetQuantity,loc->second.quantity(policy.cargoId));
      if(!a.unlimitedFunds){if(quote<=0||a.balance<quote)continue;quantity=std::min(quantity,a.balance/quote);}
      if(quantity<=0)continue;
