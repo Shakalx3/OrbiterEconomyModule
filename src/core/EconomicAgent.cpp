@@ -136,7 +136,10 @@ Result EconomicAgentBook::applyTrade(const AgentTradeIntent& intent,const CargoC
  const long long stock=li->second.quantity(intent.cargoId);Credits expectedPrice=0;MarketPricingBook pricing;
  const MarketSide marketSide=intent.side==AGENT_BUYS_FROM_LOCATION?MARKET_BUY_FROM_STATION:MARKET_SELL_TO_STATION;
  Result priced=pricing.unitPriceForSide(def,stock,marketSide,expectedPrice);if(!priced.ok)return priced;
+ expectedPrice=roleAdjustedPrice(expectedPrice,producerCommodities_,consumerCommodities_,intent.locationId,intent.cargoId);
  if(expectedPrice!=intent.unitPrice)return Result::failure("AGENT_TRADE_PRICE","Agent trade price no longer matches the location's current market quote.");
+ if(intent.side==AGENT_BUYS_FROM_LOCATION&&locationProduces(producerCommodities_,intent.locationId,intent.cargoId))return Result::failure("AGENT_PRODUCER_SELF_BUY","A location cannot buy a commodity it produces.");
+ if(intent.side==AGENT_SELLS_TO_LOCATION&&locationProduces(producerCommodities_,intent.locationId,intent.cargoId))return Result::failure("AGENT_SELL_TO_PRODUCER","An agent cannot sell a commodity back to its producer.");
  CargoServiceInventory nextLocation(li->second);CargoTransfer transfer;transfer.transferId="agent:"+intent.operationId;transfer.vesselId="OEM-AGENT:"+intent.agentId;transfer.locationId=intent.locationId;transfer.cargoId=intent.cargoId;transfer.quantity=intent.quantity;transfer.unitMassKg=def.unitMassKg;transfer.simulationTime=intent.simulationTime;
  if(intent.side==AGENT_BUYS_FROM_LOCATION){
   if(nextAgent.role!=AGENT_CUSTOMER&&nextAgent.role!=AGENT_COMPETITOR&&nextAgent.role!=AGENT_CARRIER)return Result::failure("AGENT_ROLE","This agent role cannot buy cargo.");
