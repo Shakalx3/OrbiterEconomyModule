@@ -3640,11 +3640,15 @@ private:
             }
         const oem::EconomicLocationProfile* assignedProfile = economicLocation
             ? economicLocationProfiles_.find(economicLocation->canonicalId) : 0;
-        const auto addProfileLine = [&profile, &seededCargo](
+        const auto addProfileLine = [this, &profile, &seededCargo](
                 const char* cargoId, long long quantity, double unitMassKg) {
+            oem::CargoDefinition definition;
+            if (!cargoCatalog_.find(cargoId, definition)) return;
             if (seededCargo.insert(cargoId).second) {
                 oem::StarterStockLine line;
-                line.cargoId = cargoId; line.quantity = quantity; line.unitMassKg = unitMassKg;
+                line.cargoId = cargoId; line.quantity = quantity;
+                line.unitMassKg = definition.unitMassKg;
+                (void)unitMassKg;
                 profile.lines.push_back(line);
             }
         };
