@@ -644,6 +644,13 @@ bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::Carg
             if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
 
             recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="factory-machinery-"+location; recipe.cycleSeconds=345600;
+            if(!addDefaultProductionMaterial(recipe,catalog,"METALS",4,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ALLOYS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
             recipe.recipeId="factory-components-"+location; recipe.cycleSeconds=345600;
             if(!addDefaultProductionMaterial(recipe,catalog,"ALLOYS",3,false) ||
                !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
