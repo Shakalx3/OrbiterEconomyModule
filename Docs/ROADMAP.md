@@ -1,21 +1,21 @@
-## Economic specialization of locations (new design requirement)
+## Economic specialization of locations
 
-- [ ] Introduce explicit, versioned economic profiles for registered locations. Profile selection must use location kind, celestial body and optional local industry tags; do not infer a complete industrial economy from Orbiter body properties alone.
-- [ ] Earth surface bases default to life-support and biosphere production: food, medical supplies, oxygen and water. They may import industrial feedstock and specialist components.
-- [ ] Surface bases on other planets and moons default to local extraction: body-appropriate ores, metals, minerals, water/ice and other raw resources. Define resource availability per celestial body rather than granting every resource everywhere.
-- [ ] Orbital stations default to scientific and advanced-industry roles: electronics, instruments, precision components and other high-technology goods. Their recipes should consume imported/extracted materials and intermediate components.
-- [ ] Preserve explicit exceptions and future special facilities: shipyards, heavy factories, research labs, refineries and specialist outposts can override the default profile without changing the location's physical identity.
-- [ ] Apply each profile consistently to opening stock, renewable primary-resource sources, production recipes, market prices/availability and background-agent demand/supply. A location must not receive every recipe and every natural resource by default.
-- [ ] Ensure production chains have viable inputs and sinks across the network. Avoid both infinite self-sufficiency and deadlocks where a location cannot obtain an essential imported input.
-- [ ] Persist profile assignment and generated opening stock deterministically within a new campaign. Profile/schema changes are allowed to require a clean OEMData reset during this development phase; no migration or backward compatibility with disposable test configurations is required.
-- [ ] Runtime-test a representative Earth base, off-world mining base and orbital research station, checking stock, production, trade flows and save/reload recovery.
+- [x] Introduce explicit, versioned economic profiles for registered locations. Profile selection uses location kind and celestial body; specialist profiles can be assigned explicitly.
+- [x] Earth surface bases default to biosphere production: water/oxygen, food and medical supplies, with imported industrial feedstock.
+- [x] Non-Earth surface bases default to extraction. Renewable deposits are explicitly defined by celestial body; unsupported bodies receive no fabricated resources.
+- [x] Orbital stations default to research and advanced industry: electronics and scientific instruments from imported materials.
+- [x] Preserve explicit specialist overrides: shipyards, heavy factories, research labs, refineries and specialist outposts.
+- [x] Apply profile roles to one-time opening stock, renewable primary-resource sources, production recipes, dynamic producer/consumer pricing and background-agent operating locations/cargo policies.
+- [ ] Validate that cross-location supply chains have viable input flows and output sinks under actual Orbiter simulation time; tune agent routes and quantities from runtime logs.
+- [x] Persist profile assignments and deterministic opening stock. Existing stock and journal history prevent reseeding; this development branch intentionally requires a clean OEMData campaign rather than migrating disposable test data.
+- [ ] Runtime-test an Earth base, an off-world mining base and an orbital research station, including production, trade flows and save/reload recovery.
 
-## Procedural planetary opening stock (planned)
+## Procedural planetary opening stock
 
-- [ ] Generate initial cargo stock from the selected location economic profile, not from one universal stock list.
-- [ ] Derive eligible cargo categories and quantity ranges from explicit body/industry profiles; use bounded deterministic generation only within those rules.
-- [ ] Persist the generated result in the normal per-location stock config so reloads never reroll it. A new profile baseline starts from a clean OEMData set; old test stock files and journals are disposable and are not migrated.
-- [ ] Keep a configurable empty-stock mode and distinguish generated economic stock from physically loaded vessel cargo.
+- [x] Generate initial stock from the selected economic profile and body-specific primary-resource opening quantities.
+- [x] Derive eligible cargo and fixed bounded quantities from explicit body/industry rules; no universal commodity bundle is seeded.
+- [x] Persist generated quantities in the normal per-location stock config so reloads never reroll them.
+- [ ] Add a user-configurable empty-stock mode for test scenarios and distinguish generated market stock from physical vessel cargo.
 
 # Roadmap
 
