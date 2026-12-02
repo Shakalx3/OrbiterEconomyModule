@@ -27,6 +27,19 @@ Result EconomicAgentBook::add(const EconomicAgent& a){
  agents_.push_back(a);indexes_[a.agentId]=agents_.size()-1;return Result::success();
 }
 const std::vector<EconomicAgent>& EconomicAgentBook::agents()const{return agents_;}
+void EconomicAgentBook::setLocationCommodityRoles(const std::map<std::string,std::set<std::string> >& producers,const std::map<std::string,std::set<std::string> >& consumers){producerCommodities_=producers;consumerCommodities_=consumers;}
+namespace {
+Credits roleAdjustedPrice(Credits price,const std::map<std::string,std::set<std::string> >& producers,const std::map<std::string,std::set<std::string> >& consumers,const std::string& location,const std::string& cargo){
+ const std::map<std::string,std::set<std::string> >::const_iterator p=producers.find(location),c=consumers.find(location);
+ const bool produces=p!=producers.end()&&p->second.find(cargo)!=p->second.end();
+ const bool consumes=c!=consumers.end()&&c->second.find(cargo)!=c->second.end();
+ const long double factor=produces?0.65L:(consumes?1.30L:1.0L);
+ const long double adjusted=(long double)price*factor;
+ if(adjusted>(long double)std::numeric_limits<Credits>::max())return (std::numeric_limits<Credits>::max)();
+ const Credits result=(Credits)(adjusted+0.5L);return result<1?1:result;
+}
+bool locationProduces(const std::map<std::string,std::set<std::string> >& roles,const std::string& location,const std::string& cargo){const std::map<std::string,std::set<std::string> >::const_iterator i=roles.find(location);return i!=roles.end()&&i->second.find(cargo)!=i->second.end();}
+}
 Result EconomicAgentBook::planDueTrades(SimulationSeconds now,const CargoCatalog& catalog,const std::map<std::string,CargoServiceInventory>& locations,std::vector<AgentTradeIntent>& out)const{
  return planDueTrades(now,catalog,locations,std::map<std::string,std::map<std::string,SimulationSeconds> >(),out,false);
 }
@@ -68,7 +81,7 @@ Result EconomicAgentBook::planDueTrades(SimulationSeconds now,const CargoCatalog
      std::map<std::string,CargoServiceInventory>::const_iterator loc=locations.find(locationId);
      if(loc==locations.end())continue;
      Credits quote=0;
-     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_SELL_TO_STATION,quote).ok||quote<minimum)continue;
+     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_SELL_TO_STATION,quote).ok)continue;\n     quote=roleAdjustedPrice(quote,producerCommodities_,consumerCommodities_,locationId,policy.cargoId);\n     if(locationProduces(producerCommodities_,locationId,policy.cargoId)||quote<minimum)continue;
      if(quote>bestPrice){bestPrice=quote;chosenLocation=locationId;chosenQuantity=std::min(held,policy.targetQuantity);}
     }
     if(!chosenLocation.empty()){
@@ -82,7 +95,7 @@ Result EconomicAgentBook::planDueTrades(SimulationSeconds now,const CargoCatalog
      std::map<std::string,CargoServiceInventory>::const_iterator loc=locations.find(locationId);
      if(loc==locations.end()||loc->second.quantity(policy.cargoId)<=0)continue;
      Credits quote=0;
-     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_BUY_FROM_STATION,quote).ok||quote>policy.maximumBuyPrice||quote>=bestPrice)continue;
+     if(!pricing.unitPriceForSide(def,loc->second.quantity(policy.cargoId),MARKET_BUY_FROM_STATION,quote).ok)continue;\n     quote=roleAdjustedPrice(quote,producerCommodities_,consumerCommodities_,locationId,policy.cargoId);\n     if(locationProduces(producerCommodities_,locationId,policy.cargoId)||quote>policy.maximumBuyPrice||quote>=bestPrice)continue;
      long long quantity=std::min(policy.targetQuantity,loc->second.quantity(policy.cargoId));
      if(!a.unlimitedFunds){if(quote<=0||a.balance<quote)continue;quantity=std::min(quantity,a.balance/quote);}
      if(quantity<=0)continue;
