@@ -1276,7 +1276,46 @@ public:
         return false;
     }
 
+    bool locationProfileConsumesCargo(const std::string& serviceId,
+                                      const std::string& cargoId) const {
+        const std::vector<oem::EconomicLocation>& locations = economicLocations_.entries();
+        const oem::EconomicLocationProfile* profile = 0;
+        for (std::size_t i = 0; i < locations.size(); ++i)
+            if (locations[i].storageId == serviceId) {
+                profile = economicLocationProfiles_.find(locations[i].canonicalId);
+                break;
+            }
+        if (!profile) return false;
+        const std::string& role = profile->profileId;
+        if (role == "earth_biosphere")
+            return cargoId == "MINERALS" || cargoId == "ELECTRONICS" ||
+                cargoId == "CHEMICALS" || cargoId == "MACHINERY";
+        if (role == "offworld_extraction")
+            return cargoId == "MACHINERY" || cargoId == "ELECTRONICS" ||
+                cargoId == "OXYGEN" || cargoId == "WATER";
+        if (role == "orbital_research")
+            return cargoId == "METALS" || cargoId == "MACHINERY" ||
+                cargoId == "CHEMICALS" || cargoId == "ALLOYS";
+        if (role == "shipyard")
+            return cargoId == "METALS" || cargoId == "ALLOYS" ||
+                cargoId == "MACHINERY" || cargoId == "ELECTRONICS";
+        if (role == "heavy_factory")
+            return cargoId == "ORE" || cargoId == "MACHINERY" ||
+                cargoId == "MINERALS";
+        if (role == "research_lab")
+            return cargoId == "ELECTRONICS" || cargoId == "ALLOYS" ||
+                cargoId == "CHEMICALS" || cargoId == "MACHINERY";
+        if (role == "refinery")
+            return cargoId == "ICE" || cargoId == "MINERALS" ||
+                cargoId == "WATER" || cargoId == "MACHINERY";
+        if (role == "specialist_outpost")
+            return cargoId == "WATER" || cargoId == "CHEMICALS" ||
+                cargoId == "ELECTRONICS";
+        return false;
+    }
+
     bool locationConsumesCargo(const std::string& serviceId, const std::string& cargoId) const {
+        if (locationProfileConsumesCargo(serviceId, cargoId)) return true;
         const std::vector<oem::ProductionRecipe>& recipes = productionRecipes_.recipes();
         for (std::size_t i = 0; i < recipes.size(); ++i) {
             if (!recipes[i].enabled || recipes[i].locationId != serviceId) continue;
@@ -4084,6 +4123,20 @@ private:
                 consumerRoles[roleRecipes[i].locationId].insert(roleRecipes[i].inputs[j].cargoId);
             for (std::size_t j=0;j<roleRecipes[i].outputs.size();++j)
                 producerRoles[roleRecipes[i].locationId].insert(roleRecipes[i].outputs[j].cargoId);
+        }
+        // Profiles also create baseline import demand (for example, mining
+        // equipment and life support) even when no local recipe consumes it.
+        const std::vector<oem::EconomicLocation>& profiledMarkets = economicLocations_.entries();
+        const std::vector<oem::CargoDefinition>& knownCargo = cargoCatalog_.entries();
+        for (std::size_t i=0;i<profiledMarkets.size();++i) {
+            const std::string& locationId = profiledMarkets[i].storageId;
+            for (std::size_t j=0;j<knownCargo.size();++j) {
+                const std::string& cargoId = knownCargo[j].cargoId;
+                if (locationProducesCargo(locationId,cargoId))
+                    producerRoles[locationId].insert(cargoId);
+                if (locationConsumesCargo(locationId,cargoId))
+                    consumerRoles[locationId].insert(cargoId);
+            }
         }
         economicAgents_.setLocationCommodityRoles(producerRoles, consumerRoles);
         std::vector<oem::AgentTradeIntent> plannedIntents;
