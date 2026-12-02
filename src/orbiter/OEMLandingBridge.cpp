@@ -667,7 +667,9 @@ public:
           marketPricing_(), marketGoodsEnabled_(false),
           spaceportRegistryPath_(makeEconomyDataFilePath(hDLL, "spaceports.registry")),
           economicStations_(), economicStationsPath_(makeEconomyDataFilePath(hDLL, "economic_stations.registry")),
-          spaceportRegistry_(), economicLocations_(), economicStationsReady_(false), cargoServicesReady_(false), ledger_(), cargoCatalog_(), economyReady_(false), journalReady_(false), sessionId_(),
+          spaceportRegistry_(), economicLocations_(), economicLocationProfileConfigStore_(),
+           economicLocationProfiles_(), economicLocationProfilesPath_(makeEconomyDataFilePath(hDLL, "economic_location_profiles.cfg")),
+           economicLocationProfilesReady_(false), economicStationsReady_(false), cargoServicesReady_(false), ledger_(), cargoCatalog_(), economyReady_(false), journalReady_(false), sessionId_(),
           currentSimulationTime_(0), lastProductionWallTick_(0), cargoTransferSequence_(0), lastFocus_(0), completionNote_(0), notificationUntil_(0), fleet_(), fleetPath_(makeEconomyDataFilePath(hDLL, "player_fleet.registry")), shipCatalog_(), shipCatalogReady_(false), orbiterRoot_(makeOrbiterRoot(hDLL)), shipPurchaseSequence_(0), pendingFocusTarget_(), maintenance_(), maintenancePath_(makeEconomyDataFilePath(hDLL, "ship_maintenance.dat")), maintenanceReady_(false), maintenanceOperationSequence_(0) {
         g_bridge = this;
     }
@@ -3962,10 +3964,61 @@ private:
     }
 
     bool initializeEconomyState() {
-        if (economyJournalPath_.empty() || economicAgentsPath_.empty() || accountsPath_.empty() || cargoCatalogPath_.empty() || primaryResourcesPath_.empty() || productionRecipesPath_.empty() || missionFailurePolicyPath_.empty() || missionIssuerRegistryPath_.empty()) {
+        if (economyJournalPath_.empty() || economicAgentsPath_.empty() || accountsPath_.empty() || cargoCatalogPath_.empty() || primaryResourcesPath_.empty() || productionRecipesPath_.empty() || missionFailurePolicyPath_.empty() || missionIssuerRegistryPath_.empty() || economicLocationProfilesPath_.empty()) {
             oapiWriteLog((char*)"OEM Economy: could not resolve economy configuration paths.");
             return false;
         }
+
+        economicLocationProfiles_ = oem::EconomicLocationProfileBook();
+        economicLocationProfilesReady_ = false;
+        DWORD profileAttributes = GetFileAttributesA(economicLocationProfilesPath_.c_str());
+        if (profileAttributes == INVALID_FILE_ATTRIBUTES) {
+            const DWORD profileError = GetLastError();
+            if (profileError != ERROR_FILE_NOT_FOUND && profileError != ERROR_PATH_NOT_FOUND) {
+                oapiWriteLog((char*)"OEM Location Profiles: could not inspect economic_location_profiles.cfg.");
+                return false;
+            }
+        } else {
+            if ((profileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                oapiWriteLog((char*)"OEM Location Profiles: economic_location_profiles.cfg path is a directory.");
+                return false;
+            }
+            const oem::Result loadedProfiles = economicLocationProfileConfigStore_.load(
+                economicLocationProfilesPath_, economicLocationProfiles_);
+            if (!loadedProfiles.ok) {
+                char error[512];
+                sprintf(error, "OEM Location Profiles: load failed (%s): %s",
+                    loadedProfiles.code.c_str(), loadedProfiles.message.c_str());
+                oapiWriteLog(error);
+                return false;
+            }
+        }
+        bool profilesChanged = false;
+        const oem::Result defaults = economicLocationProfiles_.ensureDefaults(
+            economicLocations_.entries(), profilesChanged);
+        if (!defaults.ok) {
+            char error[512];
+            sprintf(error, "OEM Location Profiles: defaults failed (%s): %s",
+                defaults.code.c_str(), defaults.message.c_str());
+            oapiWriteLog(error);
+            return false;
+        }
+        if (profileAttributes == INVALID_FILE_ATTRIBUTES || profilesChanged) {
+            const oem::Result savedProfiles = economicLocationProfileConfigStore_.save(
+                economicLocationProfilesPath_, economicLocationProfiles_);
+            if (!savedProfiles.ok) {
+                char error[512];
+                sprintf(error, "OEM Location Profiles: save failed (%s): %s",
+                    savedProfiles.code.c_str(), savedProfiles.message.c_str());
+                oapiWriteLog(error);
+                return false;
+            }
+        }
+        economicLocationProfilesReady_ = true;
+        char profileSummary[256];
+        sprintf(profileSummary, "OEM Location Profiles: loaded %lu explicit location assignments.",
+            (unsigned long)economicLocationProfiles_.profiles().size());
+        oapiWriteLog(profileSummary);
 
         const oem::Result failurePolicy = missionFailurePolicyStore_.loadOrCreate(
             missionFailurePolicyPath_, missionFailurePolicy_);
@@ -4631,6 +4684,10 @@ private:
     std::string economicStationsPath_;
     oem::SpaceportRegistry spaceportRegistry_;
     oem::EconomicLocationRegistry economicLocations_;
+    oem::EconomicLocationProfileConfigStore economicLocationProfileConfigStore_;
+    oem::EconomicLocationProfileBook economicLocationProfiles_;
+    std::string economicLocationProfilesPath_;
+    bool economicLocationProfilesReady_;
     bool economicStationsReady_;
     bool cargoServicesReady_;
     oem::Ledger ledger_;
