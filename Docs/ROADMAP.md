@@ -11,8 +11,8 @@
 
 1. **Roadmap and validation cleanup** — keep completion marks aligned with confirmed in-game behavior; finish only the remaining targeted edge-case checks (ship sale at both location types, missing/renamed vessel recovery, and untested transfer rejection/docking cases).
 2. **Maintenance balancing** — observe wear and repair costs over longer flights, tune the configurable rates, and only then consider condition-based engine or handling penalties.
-3. **Background economy** — add the global activity enable/intensity setting, configurable abstract transport capacity, and an in-game market activity/history view.
-4. **Missions and reputation** — expand mission flavor text, add organization-specific issuer identities and reputation, then broaden mission objectives and abstract simulation-resolved missions.
+3. **Economic organizations** — expand the existing background-agent roster with varied suppliers, carriers, customers, and competitors; retain the current simulation and journal model without adding a separate activity-control or history UI subsystem.
+4. **Mission issuers and reputation** — add a larger roster of organizations that issue contracts, stable issuer identities, and independent reputation; then use issuer identity/reputation when generating and settling missions.
 5. **Unified OEM interface** — consolidate the existing MFD functions into one navigable interface while preserving transaction safeguards and the 35-character line limit.
 
 
@@ -197,10 +197,9 @@ Current route-quote defaults are centralized in `MissionEconomicsConfig`: nomina
 - [x] Distinguish abstract economic stock movement from physical vessel cargo and player CargoManifest transfers. Background trades use the OEM-AGENT identity and never create or move an Orbiter vessel.
 - [x] Use simulation time for trade scheduling. Activity is rate-limited in wall time, while due checks use simulation timestamps; journal replay prevents duplicate transactions after reload.
 - [x] Persist agent definitions/opening state in versioned economic_agents.cfg and replay balances, inventory, cargo origin/cost basis, and activity timestamps from the global economy journal.
-- [ ] Add a global background-activity switch/intensity setting and balance behavior when it is disabled.
-- [ ] Add an in-game market activity/history view. Current committed activity is visible in the Orbiter log.
+- [ ] Expand the default agent roster beyond the initial interplanetary trader: add distinct suppliers, customers, carriers, and competitors with varied operating regions, cargo policies, and activity cadence. Preserve deterministic transactions, bounded stock, and journal replay.
 - [x] Replace the fixed inter-location wait with distance-aware transit estimates: same-body spaceports use great-circle surface distance; other routes use current Orbiter global endpoint separation as an explicitly abstract straight-line estimate. Transit uses a nominal 10 km/s economic speed and never falls below the agent activity interval.
-- [ ] Add configurable transport capacity and prevent agents from moving more cargo per trip than their abstract fleet capacity.
+- [ ] Validate that the expanded agent roster produces varied but stable trade flows across orbital stations and planetary spaceports without exhausting essential inventories or creating persistent deadlocks.
 
 ### Player fleet ownership and ship purchasing — core implemented; edge-case validation planned
 
