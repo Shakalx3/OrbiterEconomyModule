@@ -58,10 +58,10 @@ std::string defaultEconomicLocationProfileId(const EconomicLocation& location) {
     if (location.kind != ECONOMIC_LOCATION_SPACEPORT) return "surface_general";
     if (location.celestialBody == "Earth")
         return "earth_biosphere";
-    if (location.celestialBody == "Moon" ||
-        location.celestialBody == "Mars")
-        return "offworld_extraction";
-    return "surface_general";
+    // Every non-Earth surface location is an extraction profile. Actual
+    // deposits remain body-specific and unknown bodies receive no invented
+    // resources until an explicit geological rule is defined.
+    return "offworld_extraction";
 }
 
 bool isSupportedEconomicLocationProfileId(const std::string& id) {
