@@ -451,27 +451,39 @@ bool hasProductionRecipe(const oem::ProductionRecipeBook& book,const std::string
 bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::CargoCatalog& catalog,
                                       const std::vector<oem::EconomicLocation>& locations,bool& changed) {
     changed=false;
-    const char* cargoIds[]={"WATER","METALS","ELECTRONICS"};
-    const long long units[] ={20,5,2};
-    const oem::SimulationSeconds cycles[]={86400,172800,259200};
-    const long long caps[]={600,300,120};
-    const long long opening[]={120,60,40};
     for(std::size_t i=0;i<locations.size();++i) {
-        const std::string& location=locations[i].storageId;
-        if(location.empty()) continue;
-        for(std::size_t j=0;j<3;++j) {
+        const oem::EconomicLocation& place=locations[i];
+        const std::string& location=place.storageId;
+        if(location.empty() || place.kind!=oem::ECONOMIC_LOCATION_SPACEPORT) continue;
+        // Resource geology is body-specific. Unknown bodies receive no invented deposits.
+        struct Deposit { const char* cargo; long long rate; long long cap; long long opening; };
+        std::vector<Deposit> deposits;
+        const bool earth=_stricmp(place.celestialBody.c_str(),"Earth")==0;
+        const bool moon=_stricmp(place.celestialBody.c_str(),"Moon")==0;
+        const bool mars=_stricmp(place.celestialBody.c_str(),"Mars")==0;
+        if(earth) deposits.push_back(Deposit{"WATER",20,600,120});
+        if(moon) {
+            deposits.push_back(Deposit{"WATER",12,360,72});
+            deposits.push_back(Deposit{"METALS",5,300,60});
+        }
+        if(mars) {
+            deposits.push_back(Deposit{"WATER",8,240,48});
+            deposits.push_back(Deposit{"METALS",7,420,84});
+        }
+        for(std::size_t j=0;j<deposits.size();++j) {
             bool exists=false;
             const std::vector<oem::PrimaryResourceSource>& sources=book.sources();
             for(std::size_t k=0;k<sources.size();++k)
-                if(sources[k].locationId==location && sources[k].cargoId==cargoIds[j]) { exists=true; break; }
+                if(sources[k].locationId==location && sources[k].cargoId==deposits[j].cargo) { exists=true; break; }
             if(exists) continue;
             oem::CargoDefinition definition;
-            if(!catalog.find(cargoIds[j],definition)) return false;
+            if(!catalog.find(deposits[j].cargo,definition)) return false;
             oem::PrimaryResourceSource source;
-            source.sourceId=std::string("natural-")+cargoIds[j]+"-"+location;
-            source.locationId=location;source.cargoId=cargoIds[j];
-            source.unitMassKg=definition.unitMassKg;source.unitsPerCycle=units[j];
-            source.cycleSeconds=cycles[j];source.maximumStock=caps[j];source.openingStock=opening[j];
+            source.sourceId=std::string("deposit-")+deposits[j].cargo+"-"+location;
+            source.locationId=location; source.cargoId=deposits[j].cargo;
+            source.unitMassKg=definition.unitMassKg; source.unitsPerCycle=deposits[j].rate;
+            source.cycleSeconds=86400; source.maximumStock=deposits[j].cap;
+            source.openingStock=deposits[j].opening;
             if(!book.add(source).ok) return false;
             changed=true;
         }
@@ -482,41 +494,49 @@ bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::
 bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::CargoCatalog& catalog,
                                  const std::vector<oem::EconomicLocation>& locations) {
     std::set<std::string> configured;
-    for (std::size_t i = 0; i < locations.size(); ++i) {
-        const std::string& location = locations[i].storageId;
-        if (location.empty() || !configured.insert(location).second) continue;
-        oem::ProductionRecipe recipe;
-        recipe.locationId = location;
-        recipe.recipeId = "electrolysis-" + location;
-        recipe.cycleSeconds = 86400;
-        if (!addDefaultProductionMaterial(recipe,catalog,"WATER",10,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"OXYGEN",8,true)) return false;
-        if (!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+    for (std::size_t i=0;i<locations.size();++i) {
+        const oem::EconomicLocation& place=locations[i];
+        const std::string& location=place.storageId;
+        if(location.empty() || !configured.insert(location).second) continue;
+        const bool earthSurface=place.kind==oem::ECONOMIC_LOCATION_SPACEPORT &&
+            _stricmp(place.celestialBody.c_str(),"Earth")==0;
+        const bool orbital=place.kind==oem::ECONOMIC_LOCATION_STATION;
+        if(!earthSurface && !orbital) continue;
 
-        recipe = oem::ProductionRecipe(); recipe.locationId = location;
-        recipe.recipeId = "hydroponics-" + location; recipe.cycleSeconds = 172800;
-        if (!addDefaultProductionMaterial(recipe,catalog,"WATER",8,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"OXYGEN",2,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"FOOD",5,true)) return false;
-        if (!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        if(earthSurface) {
+            oem::ProductionRecipe recipe;
+            recipe.locationId=location; recipe.recipeId="earth-electrolysis-"+location;
+            recipe.cycleSeconds=86400;
+            if(!addDefaultProductionMaterial(recipe,catalog,"WATER",10,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"OXYGEN",8,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
 
-        recipe = oem::ProductionRecipe(); recipe.locationId = location;
-        recipe.recipeId = "fabrication-" + location; recipe.cycleSeconds = 259200;
-        if (!addDefaultProductionMaterial(recipe,catalog,"METALS",4,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",1,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,true)) return false;
-        if (!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="earth-hydroponics-"+location; recipe.cycleSeconds=172800;
+            if(!addDefaultProductionMaterial(recipe,catalog,"WATER",8,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"OXYGEN",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"FOOD",5,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
 
-        recipe = oem::ProductionRecipe(); recipe.locationId = location;
-        recipe.recipeId = "medical-synthesis-" + location; recipe.cycleSeconds = 259200;
-        if (!addDefaultProductionMaterial(recipe,catalog,"WATER",5,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
-            !addDefaultProductionMaterial(recipe,catalog,"MEDICAL",1,true)) return false;
-        if (!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+            recipe=oem::ProductionRecipe(); recipe.locationId=location;
+            recipe.recipeId="earth-medical-"+location; recipe.cycleSeconds=259200;
+            if(!addDefaultProductionMaterial(recipe,catalog,"WATER",5,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MEDICAL",1,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        } else {
+            // Orbital facilities specialize in advanced industry, not natural extraction.
+            oem::ProductionRecipe recipe;
+            recipe.locationId=location; recipe.recipeId="orbital-electronics-"+location;
+            recipe.cycleSeconds=259200;
+            if(!addDefaultProductionMaterial(recipe,catalog,"METALS",3,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"MACHINERY",1,false) ||
+               !addDefaultProductionMaterial(recipe,catalog,"ELECTRONICS",2,true)) return false;
+            if(!hasProductionRecipe(book,recipe.recipeId) && !book.add(recipe).ok) return false;
+        }
     }
     return true;
 }
-
 
 bool loadShipyardAllowlist(const std::string& path,
         std::map<std::string, oem::ShipDefinition>& allowlist, std::string& error) {
