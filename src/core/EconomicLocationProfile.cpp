@@ -1,0 +1,171 @@
+#include "EconomicLocationProfile.h"
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace oem {
+namespace {
+std::string encodeHex(const std::string& value) {
+    static const char digits[] = "0123456789ABCDEF";
+    std::string result;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        const unsigned char c = (unsigned char)value[i];
+        result.push_back(digits[c >> 4]);
+        result.push_back(digits[c & 15]);
+    }
+    return result;
+}
+bool decodeHex(const std::string& value, std::string& result) {
+    if (value.empty() || value.size() % 2 != 0) return false;
+    result.clear();
+    for (std::size_t i = 0; i < value.size(); i += 2) {
+        const char a = value[i], b = value[i + 1];
+        const int hi = a >= '0' && a <= '9' ? a - '0' :
+            (a >= 'A' && a <= 'F' ? a - 'A' + 10 : -1);
+        const int lo = b >= '0' && b <= '9' ? b - '0' :
+            (b >= 'A' && b <= 'F' ? b - 'A' + 10 : -1);
+        if (hi < 0 || lo < 0) return false;
+        result.push_back((char)((hi << 4) | lo));
+    }
+    return !result.empty();
+}
+std::vector<std::string> split(const std::string& line) {
+    std::vector<std::string> fields;
+    std::istringstream input(line);
+    std::string field;
+    while (std::getline(input, field, '|')) fields.push_back(field);
+    return fields;
+}
+bool replaceFile(const std::string& from, const std::string& to) {
+#ifdef _WIN32
+    return MoveFileExA(from.c_str(), to.c_str(),
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    return std::rename(from.c_str(), to.c_str()) == 0;
+#endif
+}
+}
+
+EconomicLocationProfile::EconomicLocationProfile()
+    : canonicalLocationId(), profileId() {}
+
+std::string defaultEconomicLocationProfileId(const EconomicLocation& location) {
+    if (location.kind == ECONOMIC_LOCATION_STATION) return "orbital_research";
+    if (location.kind != ECONOMIC_LOCATION_SPACEPORT) return "surface_general";
+    if (_stricmp(location.celestialBody.c_str(), "Earth") == 0)
+        return "earth_biosphere";
+    if (_stricmp(location.celestialBody.c_str(), "Moon") == 0 ||
+        _stricmp(location.celestialBody.c_str(), "Mars") == 0)
+        return "offworld_extraction";
+    return "surface_general";
+}
+
+bool isSupportedEconomicLocationProfileId(const std::string& id) {
+    return id == "earth_biosphere" || id == "offworld_extraction" ||
+        id == "orbital_research" || id == "surface_general" ||
+        id == "shipyard" || id == "heavy_factory" ||
+        id == "research_lab" || id == "refinery" ||
+        id == "specialist_outpost";
+}
+
+Result EconomicLocationProfileBook::add(const EconomicLocationProfile& profile) {
+    if (profile.canonicalLocationId.empty() ||
+        !isSupportedEconomicLocationProfileId(profile.profileId))
+        return Result::failure("LOCATION_PROFILE_INVALID",
+            "A location profile requires a canonical location ID and a supported profile ID.");
+    if (indexes_.find(profile.canonicalLocationId) != indexes_.end())
+        return Result::failure("LOCATION_PROFILE_DUPLICATE",
+            "The canonical location already has an economic profile.");
+    profiles_.push_back(profile);
+    indexes_[profile.canonicalLocationId] = profiles_.size() - 1;
+    return Result::success();
+}
+
+const EconomicLocationProfile* EconomicLocationProfileBook::find(
+        const std::string& canonicalLocationId) const {
+    std::map<std::string, std::size_t>::const_iterator found =
+        indexes_.find(canonicalLocationId);
+    return found == indexes_.end() ? 0 : &profiles_[found->second];
+}
+
+const std::vector<EconomicLocationProfile>&
+EconomicLocationProfileBook::profiles() const { return profiles_; }
+
+Result EconomicLocationProfileBook::ensureDefaults(
+        const std::vector<EconomicLocation>& locations, bool& changed) {
+    changed = false;
+    for (std::size_t i = 0; i < locations.size(); ++i) {
+        const EconomicLocation& location = locations[i];
+        if (location.canonicalId.empty()) continue;
+        if (find(location.canonicalId)) continue;
+        EconomicLocationProfile profile;
+        profile.canonicalLocationId = location.canonicalId;
+        profile.profileId = defaultEconomicLocationProfileId(location);
+        Result added = add(profile);
+        if (!added.ok) return added;
+        changed = true;
+    }
+    return Result::success();
+}
+
+Result EconomicLocationProfileConfigStore::load(
+        const std::string& path, EconomicLocationProfileBook& book) const {
+    std::ifstream input(path.c_str(), std::ios::binary);
+    if (!input) return Result::failure("LOCATION_PROFILE_CONFIG_MISSING",
+        "Economic location profile configuration is missing.");
+    std::string line;
+    if (!std::getline(input, line))
+        return Result::failure("LOCATION_PROFILE_CONFIG_HEADER",
+            "Economic location profile configuration is empty.");
+    if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
+    if (line != "OEM_LOCATION_PROFILES|1")
+        return Result::failure("LOCATION_PROFILE_CONFIG_HEADER",
+            "Economic location profile configuration version is invalid.");
+    EconomicLocationProfileBook candidate;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
+        if (line.empty() || line[0] == '#') continue;
+        const std::vector<std::string> fields = split(line);
+        EconomicLocationProfile profile;
+        if (fields.size() != 3 || fields[0] != "P" ||
+            !decodeHex(fields[1], profile.canonicalLocationId) ||
+            !decodeHex(fields[2], profile.profileId))
+            return Result::failure("LOCATION_PROFILE_CONFIG_RECORD",
+                "Economic location profile configuration contains a malformed record.");
+        Result added = candidate.add(profile);
+        if (!added.ok) return added;
+    }
+    if (!input.eof()) return Result::failure("LOCATION_PROFILE_CONFIG_READ",
+        "Could not read economic location profile configuration.");
+    book = candidate;
+    return Result::success();
+}
+
+Result EconomicLocationProfileConfigStore::save(
+        const std::string& path, const EconomicLocationProfileBook& book) const {
+    if (path.empty()) return Result::failure("LOCATION_PROFILE_CONFIG_PATH",
+        "Economic location profile configuration path is empty.");
+    const std::string temporary = path + ".tmp";
+    {
+        std::ofstream output(temporary.c_str(), std::ios::binary | std::ios::trunc);
+        if (!output) return Result::failure("LOCATION_PROFILE_CONFIG_OPEN",
+            "Could not create temporary economic location profile configuration.");
+        output << "OEM_LOCATION_PROFILES|1\n";
+        const std::vector<EconomicLocationProfile>& profiles = book.profiles();
+        for (std::size_t i = 0; i < profiles.size(); ++i)
+            output << "P|" << encodeHex(profiles[i].canonicalLocationId) << '|'
+                   << encodeHex(profiles[i].profileId) << "\n";
+        output.flush();
+        if (!output) return Result::failure("LOCATION_PROFILE_CONFIG_WRITE",
+            "Could not write economic location profile configuration.");
+    }
+    if (!replaceFile(temporary, path))
+        return Result::failure("LOCATION_PROFILE_CONFIG_REPLACE",
+            "Could not atomically replace economic location profile configuration.");
+    return Result::success();
+}
+} // namespace oem
