@@ -37,6 +37,7 @@
 #include "../core/LedgerConfig.h"
 #include "../core/CargoCatalogConfig.h"
 #include "../core/EconomicLocationRegistry.h"
+#include "../core/EconomicLocationProfile.h"
 #include "../core/EconomicStationRegistry.h"
 #include "../core/MissionIssuerRegistry.h"
 #include "../core/PropellantPlan.h"
@@ -449,7 +450,8 @@ bool hasProductionRecipe(const oem::ProductionRecipeBook& book,const std::string
 }
 
 bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::CargoCatalog& catalog,
-                                      const std::vector<oem::EconomicLocation>& locations,bool& changed) {
+                                      const std::vector<oem::EconomicLocation>& locations,
+                                      const oem::EconomicLocationProfileBook& profiles,bool& changed) {
     changed=false;
     for(std::size_t i=0;i<locations.size();++i) {
         const oem::EconomicLocation& place=locations[i];
@@ -458,15 +460,18 @@ bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::
         // Resource geology is body-specific. Unknown bodies receive no invented deposits.
         struct Deposit { const char* cargo; long long rate; long long cap; long long opening; };
         std::vector<Deposit> deposits;
-        const bool earth=_stricmp(place.celestialBody.c_str(),"Earth")==0;
-        const bool moon=_stricmp(place.celestialBody.c_str(),"Moon")==0;
-        const bool mars=_stricmp(place.celestialBody.c_str(),"Mars")==0;
+        const oem::EconomicLocationProfile* profile=profiles.find(place.canonicalId);
+        if(!profile) continue;
+        const bool earth=profile->profileId=="earth_biosphere";
+        const bool extraction=profile->profileId=="offworld_extraction";
+        const bool moon=place.celestialBody=="Moon";
+        const bool mars=place.celestialBody=="Mars";
         if(earth) deposits.push_back(Deposit{"WATER",20,600,120});
-        if(moon) {
+        if(extraction && moon) {
             deposits.push_back(Deposit{"WATER",12,360,72});
             deposits.push_back(Deposit{"METALS",5,300,60});
         }
-        if(mars) {
+        if(extraction && mars) {
             deposits.push_back(Deposit{"WATER",8,240,48});
             deposits.push_back(Deposit{"METALS",7,420,84});
         }
@@ -492,15 +497,17 @@ bool addDefaultPrimaryResourceSources(oem::PrimaryResourceBook& book,const oem::
 }
 
 bool addDefaultProductionRecipes(oem::ProductionRecipeBook& book,const oem::CargoCatalog& catalog,
-                                 const std::vector<oem::EconomicLocation>& locations) {
+                                 const std::vector<oem::EconomicLocation>& locations,
+                                 const oem::EconomicLocationProfileBook& profiles) {
     std::set<std::string> configured;
     for (std::size_t i=0;i<locations.size();++i) {
         const oem::EconomicLocation& place=locations[i];
         const std::string& location=place.storageId;
         if(location.empty() || !configured.insert(location).second) continue;
-        const bool earthSurface=place.kind==oem::ECONOMIC_LOCATION_SPACEPORT &&
-            _stricmp(place.celestialBody.c_str(),"Earth")==0;
-        const bool orbital=place.kind==oem::ECONOMIC_LOCATION_STATION;
+        const oem::EconomicLocationProfile* profile=profiles.find(place.canonicalId);
+        if(!profile) continue;
+        const bool earthSurface=profile->profileId=="earth_biosphere";
+        const bool orbital=profile->profileId=="orbital_research";
         if(!earthSurface && !orbital) continue;
 
         if(earthSurface) {
@@ -4096,7 +4103,8 @@ private:
         }
         bool primaryDefaultsAdded=false;
         if (marketGoodsEnabled_ &&
-            !addDefaultPrimaryResourceSources(primaryResources_,openingCatalog,economicLocations_.entries(),primaryDefaultsAdded)) {
+            !addDefaultPrimaryResourceSources(primaryResources_,openingCatalog,
+                economicLocations_.entries(),economicLocationProfiles_,primaryDefaultsAdded)) {
             oapiWriteLog((char*)"OEM Primary Resources: built-in resource sources could not be initialized."); return false;
         }
         if (primaryDefaultsAdded) {
@@ -4176,7 +4184,8 @@ private:
         }
         const std::size_t recipesBeforeDefaults=productionRecipes_.recipes().size();
         if (marketGoodsEnabled_ &&
-            !addDefaultProductionRecipes(productionRecipes_,openingCatalog,economicLocations_.entries())) {
+            !addDefaultProductionRecipes(productionRecipes_,openingCatalog,
+                economicLocations_.entries(),economicLocationProfiles_)) {
             oapiWriteLog((char*)"OEM Production: built-in production recipes could not be initialized."); return false;
         }
         if (productionRecipes_.recipes().size()!=recipesBeforeDefaults) {
