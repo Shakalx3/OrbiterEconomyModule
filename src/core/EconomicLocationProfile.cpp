@@ -56,10 +56,10 @@ EconomicLocationProfile::EconomicLocationProfile()
 std::string defaultEconomicLocationProfileId(const EconomicLocation& location) {
     if (location.kind == ECONOMIC_LOCATION_STATION) return "orbital_research";
     if (location.kind != ECONOMIC_LOCATION_SPACEPORT) return "surface_general";
-    if (_stricmp(location.celestialBody.c_str(), "Earth") == 0)
+    if (location.celestialBody == "Earth")
         return "earth_biosphere";
-    if (_stricmp(location.celestialBody.c_str(), "Moon") == 0 ||
-        _stricmp(location.celestialBody.c_str(), "Mars") == 0)
+    if (location.celestialBody == "Moon" ||
+        location.celestialBody == "Mars")
         return "offworld_extraction";
     return "surface_general";
 }
