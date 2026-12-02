@@ -3902,6 +3902,18 @@ private:
         if (!economyReady_ || !economicAgentsReady_ || economicAgents_.agents().empty()) return;
         const std::map<std::string,std::map<std::string,oem::SimulationSeconds> > routeTravelTimes =
             buildAgentRouteTravelTimes();
+        std::map<std::string,std::set<std::string> > producerRoles, consumerRoles;
+        const std::vector<oem::PrimaryResourceSource>& roleSources = primaryResources_.sources();
+        for (std::size_t i=0;i<roleSources.size();++i)
+            if (roleSources[i].enabled) producerRoles[roleSources[i].locationId].insert(roleSources[i].cargoId);
+        const std::vector<oem::ProductionRecipe>& roleRecipes = productionRecipes_.recipes();
+        for (std::size_t i=0;i<roleRecipes.size();++i) if (roleRecipes[i].enabled) {
+            for (std::size_t j=0;j<roleRecipes[i].inputs.size();++j)
+                consumerRoles[roleRecipes[i].locationId].insert(roleRecipes[i].inputs[j].cargoId);
+            for (std::size_t j=0;j<roleRecipes[i].outputs.size();++j)
+                producerRoles[roleRecipes[i].locationId].insert(roleRecipes[i].outputs[j].cargoId);
+        }
+        economicAgents_.setLocationCommodityRoles(producerRoles, consumerRoles);
         std::vector<oem::AgentTradeIntent> plannedIntents;
         const oem::Result planned = economicAgents_.planDueTrades(
             now, cargoCatalog_, cargoServiceInventories_, routeTravelTimes, plannedIntents, true);
