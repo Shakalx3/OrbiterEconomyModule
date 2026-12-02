@@ -4307,6 +4307,9 @@ private:
         } else {
             oapiWriteLog((char*)"OEM Economy: cargo_catalog.cfg missing; market trading remains unavailable until explicitly configured.");
         }
+        // Profile opening-stock generation runs before journal replay below.
+        // Make the fully expanded catalogue available to that seeder now.
+        cargoCatalog_ = openingCatalog;
 
         // Inventories are first loaded before the catalogue so journal recovery
         // has a stable opening baseline. Once the catalogue is known, seed every
