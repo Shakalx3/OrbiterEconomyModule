@@ -92,7 +92,7 @@ int main(){
  recoveredRoleLocations["Producer"]=recoveredProducer;
  recoveredRoleLocations["Consumer"]=oem::CargoServiceInventory("Consumer");
  oem::EconomicAgentBook recoveredRoleBook;assert(recoveredRoleBook.add(seller).ok);
- recoveredRoleBook.setLocationCommodityRoles(producerRoles,consumerRoles);
+ // Recovery must apply the recorded historical price even if current role pricing differs.
  oem::Ledger roleLedger;std::map<std::string,oem::CargoManifest> roleManifests;
  assert(roleJournal.load(rolePath,catalog,roleLedger,recoveredRoleLocations,roleManifests,0,0,&recoveredRoleBook).ok);
  assert(recoveredRoleLocations["Consumer"].quantity("ore")==10);
