@@ -2,7 +2,7 @@ name: OEM core checks
 
 on:
   push:
-    branches: [development, feature/delivery-contracts, feature/economic-agents, feature/ship-purchasing]
+    branches: [development, feature/delivery-contracts, feature/economic-agents, feature/ship-purchasing, feature/fleet-ownership-reconciliation, feature/economic-location-specialization]
     paths:
       - "src/core/**"
       - "Tests/core/**"
