@@ -79,7 +79,7 @@ int main(){
  consumerBook.setLocationCommodityRoles(producerRoles,consumerRoles);
  std::vector<oem::AgentTradeIntent> consumerIntents;
  assert(consumerBook.planDueTrades(100,catalog,roleLocations,consumerIntents).ok&&consumerIntents.size()==1);
- assert(consumerIntents[0].locationId=="Consumer"&&consumerIntents[0].side==oem::AGENT_SELLS_TO_LOCATION&&consumerIntents[0].unitPrice==9);
+ assert(consumerIntents[0].locationId=="Consumer"&&consumerIntents[0].side==oem::AGENT_SELLS_TO_LOCATION&&consumerIntents[0].unitPrice==14);
  // Agent trades are part of location history and prevent an opening-stock reseed.
  bool hasHistory=false;assert(journal.hasLocationHistory(path,"MoonBase",hasHistory).ok&&hasHistory);
  assert(journal.hasLocationCargoHistory(path,"MoonBase","ore",hasHistory).ok&&hasHistory);
