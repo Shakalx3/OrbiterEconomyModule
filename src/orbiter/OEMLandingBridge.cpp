@@ -3604,22 +3604,58 @@ private:
             }
         const oem::EconomicLocationProfile* assignedProfile = economicLocation
             ? economicLocationProfiles_.find(economicLocation->canonicalId) : 0;
-        if (assignedProfile && assignedProfile->profileId == "earth_biosphere" &&
-            seededCargo.find("ELECTRONICS") == seededCargo.end()) {
-            oem::StarterStockLine line;
-            line.cargoId = "ELECTRONICS"; line.quantity = 12; line.unitMassKg = 1.0;
-            profile.lines.push_back(line); seededCargo.insert(line.cargoId);
-        }
-        if (assignedProfile && assignedProfile->profileId == "orbital_research") {
-            if (seededCargo.find("METALS") == seededCargo.end()) {
+        const auto addProfileLine = [&profile, &seededCargo](
+                const char* cargoId, long long quantity, double unitMassKg) {
+            if (seededCargo.insert(cargoId).second) {
                 oem::StarterStockLine line;
-                line.cargoId = "METALS"; line.quantity = 60; line.unitMassKg = 10.0;
-                profile.lines.push_back(line); seededCargo.insert(line.cargoId);
+                line.cargoId = cargoId; line.quantity = quantity; line.unitMassKg = unitMassKg;
+                profile.lines.push_back(line);
             }
-            if (seededCargo.find("MACHINERY") == seededCargo.end()) {
-                oem::StarterStockLine line;
-                line.cargoId = "MACHINERY"; line.quantity = 20; line.unitMassKg = 25.0;
-                profile.lines.push_back(line); seededCargo.insert(line.cargoId);
+        };
+        if (assignedProfile) {
+            const std::string& role = assignedProfile->profileId;
+            if (role == "earth_biosphere") {
+                addProfileLine("ELECTRONICS", 12, 1.0);
+                addProfileLine("MINERALS", 10, 5.0);
+                addProfileLine("CHEMICALS", 8, 1.0);
+                addProfileLine("MACHINERY", 4, 25.0);
+            } else if (role == "offworld_extraction") {
+                // A mining settlement imports tools and life-support stock;
+                // local geological outputs come from its body-specific sources.
+                addProfileLine("MACHINERY", 8, 25.0);
+                addProfileLine("OXYGEN", 8, 1.0);
+                addProfileLine("WATER", 8, 1.0);
+                addProfileLine("ELECTRONICS", 3, 1.0);
+            } else if (role == "orbital_research") {
+                addProfileLine("METALS", 60, 10.0);
+                addProfileLine("MACHINERY", 20, 25.0);
+                addProfileLine("CHEMICALS", 10, 1.0);
+                addProfileLine("ALLOYS", 8, 12.0);
+            } else if (role == "shipyard") {
+                addProfileLine("METALS", 80, 10.0);
+                addProfileLine("ALLOYS", 24, 12.0);
+                addProfileLine("MACHINERY", 25, 25.0);
+                addProfileLine("ELECTRONICS", 20, 1.0);
+                addProfileLine("COMPONENTS", 10, 2.0);
+            } else if (role == "heavy_factory") {
+                addProfileLine("ORE", 40, 10.0);
+                addProfileLine("MINERALS", 20, 5.0);
+                addProfileLine("MACHINERY", 15, 25.0);
+            } else if (role == "research_lab") {
+                addProfileLine("ELECTRONICS", 20, 1.0);
+                addProfileLine("ALLOYS", 8, 12.0);
+                addProfileLine("CHEMICALS", 10, 1.0);
+                addProfileLine("MACHINERY", 5, 25.0);
+            } else if (role == "refinery") {
+                addProfileLine("ICE", 30, 1.0);
+                addProfileLine("ORE", 20, 10.0);
+                addProfileLine("MINERALS", 15, 5.0);
+                addProfileLine("MACHINERY", 10, 25.0);
+            } else if (role == "specialist_outpost") {
+                addProfileLine("WATER", 20, 1.0);
+                addProfileLine("CHEMICALS", 10, 1.0);
+                addProfileLine("ELECTRONICS", 10, 1.0);
+                addProfileLine("MACHINERY", 4, 25.0);
             }
         }
         if (profile.lines.empty()) return true;
