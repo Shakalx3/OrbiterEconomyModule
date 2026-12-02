@@ -8,11 +8,11 @@ Economic agents are simulated organizations, not Orbiter vessels. They trade wit
 
 When `OEMData/economic_agents.cfg` is absent, OEM creates a starter profile if the economy has at least two registered locations and a cargo catalogue:
 
-- One `OEM Interplanetary Trader` with the `COMPETITOR` role.
-- Operating access to all registered economic locations.
-- Opening balance: 50,000 credits.
-- One policy for each cargo definition, with a target inventory of 20 units.
-- Activity interval: 86,400 simulation seconds (one simulation day).
+- Four default competitors: Terran Logistics, Lunar Freight Cooperative, Mars Trading Combine, and Solar Commerce Network.
+- Each organization can operate at all registered economic locations, with a different home location, opening balance, activity interval, and partition of cargo policies.
+- Cargo policies are distributed deterministically across the four agents; target quantities differ by agent.
+- Activity intervals range from one to four simulation days.
+- When an existing profile is loaded, missing built-in organizations are appended before journal replay. Existing agent records and journal history are preserved; the migration is idempotent.
 
 The starter profile is written once. If fewer than two locations or no cargo definitions exist, an empty agent configuration is created instead.
 
@@ -44,7 +44,7 @@ Role values: `1=SUPPLIER`, `2=CUSTOMER`, `3=CARRIER`, `4=COMPETITOR`. Boolean fi
 - The station inventory is debited/credited by a normal cargo inventory transfer. Agent inventory and balance are updated in the same journalled transaction.
 - No physical Orbiter vessel is created. An abstract sale is not a claim that a vessel flew or docked.
 
-Route travel time is now distance-aware. The bridge resolves registered Orbiter locations each agent tick and estimates same-body spaceport routes with great-circle surface distance; station, inter-body, and mixed routes use current global endpoint separation as an explicitly abstract straight-line estimate. Transit time is distance divided by a nominal 10 km/s economic speed, with the agent's configured activity interval as a minimum. This is not a physical flight path or a simulated vessel. Transport capacity, a global intensity setting, and an in-game activity screen are not implemented yet.
+Route travel time is now distance-aware. The bridge resolves registered Orbiter locations each agent tick and estimates same-body spaceport routes with great-circle surface distance; station, inter-body, and mixed routes use current global endpoint separation as an explicitly abstract straight-line estimate. Transit time is distance divided by a nominal 10 km/s economic speed, with the agent's configured activity interval as a minimum. This is not a physical flight path or a simulated vessel. Transport capacity, a global intensity setting, and an in-game activity screen are intentionally outside the current scope. The current expansion focuses on a larger roster of abstract trading organizations.
 
 ## Persistence and recovery
 
