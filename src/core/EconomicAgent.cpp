@@ -33,7 +33,7 @@ Credits roleAdjustedPrice(Credits price,const std::map<std::string,std::set<std:
  const std::map<std::string,std::set<std::string> >::const_iterator p=producers.find(location),c=consumers.find(location);
  const bool produces=p!=producers.end()&&p->second.find(cargo)!=p->second.end();
  const bool consumes=c!=consumers.end()&&c->second.find(cargo)!=c->second.end();
- const long double factor=produces?0.65L:(consumes?1.30L:1.0L);
+ const long double factor=produces?0.65L:(consumes?1.80L:1.0L);
  const long double adjusted=(long double)price*factor;
  if(adjusted>(long double)std::numeric_limits<Credits>::max())return (std::numeric_limits<Credits>::max)();
  const Credits result=(Credits)(adjusted+0.5L);return result<1?1:result;
