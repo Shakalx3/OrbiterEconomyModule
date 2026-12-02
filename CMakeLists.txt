@@ -199,7 +199,7 @@ if(WIN32)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
     )
     target_link_directories(OEMLandingBridge PRIVATE "${ORBITER_SDK_ROOT}/lib")
-    target_link_libraries(OEMLandingBridge PRIVATE OEMCore orbiter)
+    target_link_libraries(OEMLandingBridge PRIVATE OEMCore orbiter Orbitersdk)
     set_target_properties(OEMLandingBridge PROPERTIES
         OUTPUT_NAME "OEMLandingBridge"
         PREFIX ""
