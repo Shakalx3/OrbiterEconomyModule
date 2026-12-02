@@ -183,3 +183,25 @@ add_test(NAME OEMProductionRecipeConfigTests COMMAND OEMProductionRecipeConfigTe
 add_test(NAME OEMShipOwnershipTests COMMAND OEMShipOwnershipTests)
 add_test(NAME OEMShipPurchaseJournalTests COMMAND OEMShipPurchaseJournalTests)
 add_test(NAME OEMShipMaintenanceTests COMMAND OEMShipMaintenanceTests)
+
+
+# Native Orbiter plug-in (Orbiter 2010 SDK, Win32)
+if(WIN32)
+    set(CMAKE_CXX_STANDARD 11)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(ORBITER_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/SDK/Orbitersdk" CACHE PATH "Orbiter SDK root")
+    add_library(OEMLandingBridge SHARED
+        src/orbiter/OEMLandingBridge.cpp
+        src/orbiter/OEMLandingBridge.rc
+    )
+    target_include_directories(OEMLandingBridge PRIVATE
+        "${ORBITER_SDK_ROOT}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+    )
+    target_link_directories(OEMLandingBridge PRIVATE "${ORBITER_SDK_ROOT}/lib")
+    target_link_libraries(OEMLandingBridge PRIVATE OEMCore orbiter)
+    set_target_properties(OEMLandingBridge PROPERTIES
+        OUTPUT_NAME "OEMLandingBridge"
+        PREFIX ""
+    )
+endif()
