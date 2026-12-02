@@ -3917,9 +3917,16 @@ private:
         std::map<std::string, oem::CargoServiceInventory> projectedInventories = cargoServiceInventories_;
         std::vector<oem::AgentTradeIntent> acceptedIntents;
         for (std::size_t i = 0; i < plannedIntents.size(); ++i) {
+            const oem::AgentTradeIntent& intent = plannedIntents[i];
+            // A location never imports a commodity it produces itself. This
+            // prevents background traders from creating artificial demand
+            // and buying stock back into the same production chain.
+            if (intent.side == oem::AGENT_BUYS_FROM_LOCATION &&
+                locationProducesCargo(intent.locationId, intent.cargoId))
+                continue;
             const oem::Result projected = projectedAgents.applyTrade(
-                plannedIntents[i], cargoCatalog_, projectedInventories);
-            if (projected.ok) acceptedIntents.push_back(plannedIntents[i]);
+                intent, cargoCatalog_, projectedInventories);
+            if (projected.ok) acceptedIntents.push_back(intent);
         }
         if (acceptedIntents.empty()) return;
 
