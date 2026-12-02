@@ -1961,7 +1961,21 @@ public:
     }
 
     std::string issuerForLocation(const std::string& canonicalLocationId) const {
-        return missionIssuerRegistry_.issuerForLocation(canonicalLocationId);
+        // Explicit save-specific mappings always win. Unmapped locations get a
+        // stable organization identity from their canonical body/location class,
+        // so issuer reputation is shared by all bases served by that organization.
+        const std::map<std::string, std::string>& mappings = missionIssuerRegistry_.mappings();
+        std::map<std::string, std::string>::const_iterator configured = mappings.find(canonicalLocationId);
+        if (configured != mappings.end()) return configured->second;
+        if (canonicalLocationId.compare(0, 14, "surface:Earth/") == 0)
+            return "issuer:terran-logistics";
+        if (canonicalLocationId.compare(0, 13, "surface:Moon/") == 0)
+            return "issuer:lunar-authority";
+        if (canonicalLocationId.compare(0, 13, "surface:Mars/") == 0)
+            return "issuer:ares-industries";
+        if (canonicalLocationId.compare(0, 8, "station:") == 0)
+            return "issuer:orbital-commerce";
+        return "issuer:frontier-development";
     }
 
     bool issuerReputation(const std::string& issuerId, int& reputation) const {
@@ -4087,27 +4101,44 @@ private:
         if (agentAttributes == INVALID_FILE_ATTRIBUTES) {
             economicAgents_ = oem::EconomicAgentBook();
             if (economicLocations_.entries().size() >= 2 && !openingCatalog.entries().empty()) {
-                oem::EconomicAgent trader;
-                trader.agentId = "oem-interplanetary-trader";
-                trader.displayName = "OEM Interplanetary Trader";
-                trader.role = oem::AGENT_COMPETITOR;
-                trader.homeLocationId = economicLocations_.entries()[0].storageId;
-                trader.balance = 50000;
-                trader.activityInterval = 86400;
-                for (std::size_t i = 0; i < economicLocations_.entries().size(); ++i)
-                    trader.operatingLocationIds.push_back(economicLocations_.entries()[i].storageId);
-                for (std::size_t i = 0; i < openingCatalog.entries().size(); ++i) {
-                    oem::AgentCargoPolicy policy;
-                    policy.cargoId = openingCatalog.entries()[i].cargoId;
-                    policy.targetQuantity = 20;
-                    policy.maximumBuyPrice = LLONG_MAX;
-                    policy.minimumSellPrice = 0;
-                    trader.cargoPolicies.push_back(policy);
-                }
-                const oem::Result added = economicAgents_.add(trader);
-                if (!added.ok) {
-                    char error[512]; sprintf(error, "OEM Agents: default trader initialization failed (%s): %s", added.code.c_str(), added.message.c_str());
-                    oapiWriteLog(error); return false;
+                // Seed a small, deterministic organization roster only for a
+                // genuinely new installation. Existing agent profiles and the
+                // journal remain authoritative and are never silently expanded.
+                const char* agentIds[] = {
+                    "terran-logistics", "lunar-freight", "mars-trading",
+                    "solar-commerce"
+                };
+                const char* agentNames[] = {
+                    "Terran Logistics", "Lunar Freight Cooperative",
+                    "Mars Trading Combine", "Solar Commerce Network"
+                };
+                for (std::size_t a = 0; a < 4; ++a) {
+                    oem::EconomicAgent agent;
+                    agent.agentId = agentIds[a];
+                    agent.displayName = agentNames[a];
+                    agent.role = oem::AGENT_COMPETITOR;
+                    agent.homeLocationId = economicLocations_.entries()[a % economicLocations_.entries().size()].storageId;
+                    agent.balance = 30000 + (Credits)(a * 10000);
+                    agent.activityInterval = (SimulationSeconds)(86400 * (a + 1));
+                    for (std::size_t l = 0; l < economicLocations_.entries().size(); ++l)
+                        agent.operatingLocationIds.push_back(economicLocations_.entries()[l].storageId);
+                    for (std::size_t i = 0; i < openingCatalog.entries().size(); ++i) {
+                        if (i % 4 != a) continue;
+                        oem::AgentCargoPolicy policy;
+                        policy.cargoId = openingCatalog.entries()[i].cargoId;
+                        policy.targetQuantity = 12 + (long long)(a * 4);
+                        policy.maximumBuyPrice = LLONG_MAX;
+                        policy.minimumSellPrice = 0;
+                        agent.cargoPolicies.push_back(policy);
+                    }
+                    const oem::Result added = economicAgents_.add(agent);
+                    if (!added.ok) {
+                        char error[512];
+                        sprintf(error, "OEM Agents: default organization initialization failed (%s): %s",
+                                added.code.c_str(), added.message.c_str());
+                        oapiWriteLog(error);
+                        return false;
+                    }
                 }
             }
             const oem::Result created = economicAgentConfigStore_.save(economicAgentsPath_, economicAgents_);
